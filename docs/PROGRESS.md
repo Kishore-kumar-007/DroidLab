@@ -113,5 +113,15 @@ Explorer works with Android's scoped folder grants and keeps collisions separate
 
 - `adb install -r` succeeded and the package reported code 4 and version 0.4.0-alpha. The app launched. All three DataStore files and the main NotiFlow database matched their checksums immediately before and after install. The SQLite WAL and shared memory sidecars changed; byte checks on the main database alone do not validate every notification or rule.
 - The FileLab entry opened and exposed Explorer, Archives, APK Lens and Integrity. Created a dedicated synthetic folder containing two short matching text fixtures, an empty move destination and the previous DroidLab APK for external inspection.
-- Android's folder picker opened. At handoff, owner authorization for the synthetic folder was still pending. ZIP creation and extraction, hash comparison, APK Lens metadata and export, Explorer file mutations, provider revocation and split APK coverage still need handset verification. The local unit tests cover synthetic ZIPs, paths, limits, cleanup, hash correctness and split backup filenames. No other installed app was inspected.
-- Next, grant the synthetic folder from Explorer and exercise the four tools. Use an owner-approved split application for split export coverage. Keep the v0.3 checkpoint on `main` and leave the v0.4 build on the feature branch.
+- At the initial handoff, the Android picker had opened and owner authorization for the synthetic folder was pending. The owner subsequently granted access and opened the folder in Explorer.
+
+#### Handset follow-up · 2026-12-10
+
+Tested the installed v0.4.0-alpha build on the authorized handset. File operations were limited to the dedicated DroidLab synthetic folder.
+
+- **Explorer:** Observed files and folders in the authorized location. Searched for `fixture-abc` and verified that the unrelated matching-content fixture was filtered out. The file detail showed text MIME type, size and modification date, with Open and Share controls.
+- **ZIP:** Selected `fixture-abc.txt` in Explorer and chose **Create ZIP**, using the previously authorized folder as the destination. Pulled the resulting `archive.zip` and verified its only entry and exact source bytes. `unzip -t` passed. Opened the ZIP through Archives, observed the entry and used **Extract all**. The extracted file in the new directory matched the fixture's SHA-256.
+- **Integrity:** Selected `fixture-abc.txt` and observed SHA-256 `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`. Entered the known digest and observed the trusted-reference match. Selected the separate `fixture-match.txt` file and observed the two-file match.
+- **APK Lens:** Searched by package name and inspected installed DroidLab. The screen reported `com.nammagamingtamil.droidlab`, version 0.4.0-alpha, minimum SDK 29, target SDK 34 and zero split APKs. Exported its base APK into the authorized folder. `adb shell sha256sum` matched the built APK (`fbfad88eb666748e94f093aff93b7bb81774007a49c3edc7ae39877011edbff1`). Opened the saved DroidLab v0.3 APK via the Android document picker and observed its 0.3.0-alpha version in APK Lens.
+
+Split APK export, provider revocation, cancellation, and launching a separate app from Open or Share were outside this handset run. Only DroidLab APKs were inspected.

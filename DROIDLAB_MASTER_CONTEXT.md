@@ -2,13 +2,13 @@
 ## Vision
 Local-first, rootless-first Android control center. No mandatory account, advertising, analytics or cloud. One coherent dashboard with optional features and explicit permissions.
 ## Baseline
-App ID com.nammagamingtamil.droidlab; version 0.3.0-alpha, versionCode 3; minSdk 29, compile and target SDK 34. JDK 17, Gradle 8.9, AGP 8.5.2, Kotlin 1.9.24 and Compose compiler 1.5.14. Kotlin, Compose Material 3, feature-oriented MVVM, coroutines/Flow, DataStore. Room 2.6.1 stores NotiFlow history and rules with Kotlin kapt. One Gradle app module initially. Use manual dependency wiring until justified otherwise. Verify upgrades and device-only behavior on an authorized physical handset.
+App ID com.nammagamingtamil.droidlab; version 0.4.0-alpha, versionCode 4; minSdk 29, compile and target SDK 34. JDK 17, Gradle 8.9, AGP 8.5.2, Kotlin 1.9.24 and Compose compiler 1.5.14. Kotlin, Compose Material 3, feature-oriented MVVM, coroutines/Flow, DataStore. Room 2.6.1 stores NotiFlow history and rules with Kotlin kapt. One Gradle app module initially. Use manual dependency wiring until justified otherwise. Verify upgrades and device-only behavior on an authorized physical handset.
 ## Modules
 - NotiFlow: local notification history, priority inbox, user-authored filtering/snooze rules; explicit notification access; notification alerts can precede listener actions. See [NotiFlow architecture and testing](docs/NOTIFLOW.md).
 - FocusOS: study sessions, observed usage, app limits and opt-in DND. See [FocusOS](docs/FOCUSOS.md).
 - ArchLink: study KDE Connect compatibility and reuse after license review; secure pairing, transfers, filtered notifications; Linux telemetry may need desktop plugin.
 - AudioScope: start with existing open-source QuickBuds/BudsLink research for Realme Buds Air 7; prefer verified supported controls over proprietary app modification. Standard Zebronics support where possible. No firmware changes.
-- FileLab: file/archive operations and APK metadata, base/split export, hashes. Evaluate FOSS file managers and libraries before reuse; respect scoped storage.
+- FileLab: scoped folder access, ZIP creation and extraction, APK inspection and export, and streaming SHA-256. See [FileLab](docs/FILELAB.md).
 - SystemLab: device info, network diagnostics, subnet learning, sensors. Real data only.
 - DroidEngine: shared profile and rule coordination; explicit consent, reversible actions, no hidden monitoring.
 ## Architecture

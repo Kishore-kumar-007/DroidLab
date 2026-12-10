@@ -2,7 +2,7 @@
 
 **A local-first Android control center for notifications, focus and device tools.**
 
-DroidLab brings opt-in tools into one dashboard. The v0.3.0-alpha checkpoint includes the app foundation, NotiFlow and FocusOS. It targets personal testing on Android 10 and later.
+DroidLab brings opt-in tools into one dashboard. The v0.4.0-alpha development build includes the app foundation, NotiFlow, FocusOS and FileLab. It targets personal testing on Android 10 and later.
 
 ## Project objectives
 
@@ -18,7 +18,7 @@ DroidLab brings opt-in tools into one dashboard. The v0.3.0-alpha checkpoint inc
 | Foundation | Implemented | Dashboard, navigation, profile selection, theme and shortcut settings |
 | NotiFlow | Implemented | Searchable notification history, rules, simulation, insights and suggestions |
 | FocusOS | Implemented | Focus and Pomodoro sessions, history, observed usage, app limits and optional DND |
-| FileLab | Planned | Scoped file tools, archive inspection and APK metadata |
+| FileLab | Implemented | Scoped explorer, ZIP tools, APK inspection and export, and SHA-256 |
 | SystemLab | Planned | Device information and local diagnostics |
 | ArchLink | Planned | Android and Linux integration research |
 | AudioScope | Planned | Controls for verified compatible audio devices |
@@ -27,6 +27,8 @@ DroidLab brings opt-in tools into one dashboard. The v0.3.0-alpha checkpoint inc
 **NotiFlow** can capture notifications after the user grants Android notification access and enables capture. The inbox supports search, filters and history actions. Rules can categorize, prioritize, allow, dismiss or snooze future notifications. Automatic shade actions start off. Rule simulation evaluates stored history without changing the notification shade. See the [NotiFlow guide](docs/NOTIFLOW.md).
 
 **FocusOS** supports timed and Pomodoro sessions, pause and resume, daily goals and local history. With Usage Access it can show observed app activity and evaluate daily limits on refresh. Focus sessions can temporarily select a profile for NotiFlow and use a session-owned DND rule with policy access. See the [FocusOS guide](docs/FOCUSOS.md).
+
+**FileLab** works with folders and files selected in Android’s system picker. It creates and extracts ZIPs, inspects APKs, exports accessible installed APKs and compares SHA-256 hashes. See the [FileLab guide](docs/FILELAB.md).
 
 ## Privacy and permissions
 
@@ -39,10 +41,12 @@ DroidLab works offline. The app has no Internet permission, accounts, ads or tel
 | Do Not Disturb access | Apply and remove FocusOS’s session-owned DND rule |
 | Notifications on Android 13+ | Show optional focus completion alerts |
 | Boot completed | Reconcile a persisted focus session after a restart |
+| Android file and folder picker | Grant access to individual FileLab files and folders |
+| Launcher package visibility | List visible launchable apps for APK Lens |
 
 ## Compatibility and architecture
 
-Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version code 3.
+Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version code 4 on the FileLab feature branch.
 
 One Android app module uses Kotlin, Jetpack Compose and Material 3. Feature packages share a Compose shell and manually wired state. Kotlin coroutines and Flow connect UI and storage. Preferences DataStore holds settings and focus sessions, and Room stores NotiFlow history and rules with versioned schemas. See the [architecture guide](docs/ARCHITECTURE.md).
 
@@ -68,13 +72,13 @@ The local APK is `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `g
 
 ## Install or update
 
-Download the APK and checksum from the GitHub pre-release. Verify the download with `sha256sum -c DroidLab-v0.3.0-alpha-debug.apk.sha256` from the download directory. The APK is a **debug-signed development build for personal testing**.
+For the v0.3 checkpoint, download the APK and checksum from the GitHub pre-release. Build v0.4 locally from the feature branch. Verify the download with `sha256sum -c DroidLab-v0.3.0-alpha-debug.apk.sha256` from the download directory. The APK is a **debug-signed development build for personal testing**.
 
-With an authorized USB debugging device connected, run `adb install -r DroidLab-v0.3.0-alpha-debug.apk`. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a compatible signing certificate. A locally built APK may use a different debug certificate.
+For the locally built v0.4 APK, run `adb install -r app/build/outputs/apk/debug/app-debug.apk` with an authorized USB debugging device connected. For the v0.3 checkpoint, substitute the downloaded APK path. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a compatible signing certificate. A locally built APK may use a different debug certificate.
 
 ## Testing and known limitations
 
-Version 0.3.0-alpha passed 22 unit tests and assembly. Android lint reported zero errors and 39 warnings. Physical handset checks covered an in-place update, preservation of preferences and representative NotiFlow data, and focus session start, pause, recovery, resume, finish and profile restoration.
+Version 0.4.0-alpha passed 31 unit tests and debug assembly. Android lint reported zero errors and 41 warnings. The development APK installed in place over v0.3 with a compatible signing certificate. The [progress log](docs/PROGRESS.md) records the handset coverage and pending checks.
 
 - Android may deliver notification alerts before NotiFlow can act. Opening relies on a valid action or a launchable originating app. A successful launch from a valid content intent still needs handset verification.
 - Usage totals estimate observed foreground activity. Limits warn on refresh, and Android may delay background completion alerts.
@@ -82,8 +86,8 @@ Version 0.3.0-alpha passed 22 unit tests and assembly. Android lint reported zer
 
 ## Roadmap and development
 
-`main` holds the verified checkpoint. New work uses feature branches based on `develop`. FileLab and SystemLab are planned for the next milestone. UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
+`main` holds the verified checkpoint. New work uses feature branches based on `develop`. FileLab is implemented on the v0.4 feature branch. SystemLab remains planned. UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
 
 ## License status
 
-DroidLab does not yet have a project-wide license. Access to this private repository does not grant redistribution rights. Dependencies and the Gradle wrapper retain their upstream licenses. See the [third-party license inventory](docs/THIRD_PARTY.md) and the [Gradle wrapper notice](gradle/wrapper/NOTICE).
+DroidLab does not yet have a project-wide license. Access to this repository does not grant redistribution rights. Dependencies and the Gradle wrapper retain their upstream licenses. See the [third-party license inventory](docs/THIRD_PARTY.md) and the [Gradle wrapper notice](gradle/wrapper/NOTICE).

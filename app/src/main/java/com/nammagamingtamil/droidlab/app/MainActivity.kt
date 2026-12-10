@@ -21,9 +21,11 @@ import com.nammagamingtamil.droidlab.R
 import com.nammagamingtamil.droidlab.core.designsystem.*
 import com.nammagamingtamil.droidlab.core.model.ThemeMode
 import com.nammagamingtamil.droidlab.core.navigation.LabShell
+import com.nammagamingtamil.droidlab.feature.filelab.FileLabModel
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<LabViewModel>()
+    private val files by viewModels<FileLabModel>()
 
     override fun onResume() {
         super.onResume()
@@ -60,7 +62,7 @@ class MainActivity : ComponentActivity() {
             }
             LabTheme(dark) {
                 if (ready != null) {
-                    LabShell(ready.choices, model::profile, model::theme, model::visibility, messages, (application as LabApplication).noti, (application as LabApplication).focus)
+                    LabShell(ready.choices, model::profile, model::theme, model::visibility, messages, (application as LabApplication).noti, (application as LabApplication).focus, files)
                 } else {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.safeDrawingPadding(), verticalArrangement = Arrangement.Center,

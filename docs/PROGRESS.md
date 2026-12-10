@@ -93,3 +93,25 @@ The owner reports the current app works well on their handset. This checkpoint p
 The existing Git history contained one documentation commit. The publication copy removes handset identifiers and keeps APKs, caches, signing material and device test data local. Reviewed resolved runtime licensing and retained the Gradle distribution license and notice.
 
 The checkpoint Gradle verification exited 0. The verified reports show 22 unit tests, zero failures or skipped tests, and zero lint errors with 39 warnings. The signed APK uses package `com.nammagamingtamil.droidlab`, version 0.3.0-alpha (3), minimum API 29 and target API 34. The release asset is 23,755,921 bytes with SHA-256 `d6ab0e86ab1dd0245f873044893acddc62a4792afbb04478d8a1019bbe148467`.
+
+## 2026-12-10 · FileLab 0.4.0-alpha
+
+Started `feature/filelab` from `develop` at `4f1c97a`, the commit tagged `v0.3.0-alpha`. Tracked files were clean. Preserved the existing untracked Codex CLI session note. Added the four FileLab tools and advanced the app to version code 4. There are no dependency, Android manifest, DataStore format or Room schema changes.
+
+Explorer works with Android's scoped folder grants and keeps collisions separate. Native moves require provider support. ZIP extraction validates entry paths, conflicts, sizes, expanded bytes and CRC before retaining outputs. APK Lens uses the existing scoped launcher query and inspects user-selected APKs through Android. Exports contain only package files. See [FileLab](FILELAB.md) for limits and provider behavior.
+
+### Build and review
+
+- The first sandboxed offline Gradle attempt failed before task execution with “Could not determine a usable wildcard IP for this machine.” The local-socket retry ran the new tests against the baseline and stopped at `:app:compileDebugUnitTestKotlin` because the FileLab helpers did not yet exist.
+- The initial integrated assembly stopped at `:app:compileDebugKotlin` because `androidx.lifecycle.viewmodel.compose` is absent from the existing dependencies. Wired FileLab through the Activity's existing ViewModel mechanism.
+- Review identified a potential race when deleting originals after copying a folder and a missing count limit on implicit ZIP paths. Replaced emulated move with provider-native move, capped output paths and added regression cases.
+- Final `./gradlew --offline :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` exited 0 in 2m 33s. All 31 tests passed (22 existing and 9 FileLab), with zero failures, errors or skips. Lint returned zero errors and 41 warnings, including two FileLab plural resource suggestions. kapt and Gradle also emitted their existing option and deprecation notices.
+- `aapt` identified `com.nammagamingtamil.droidlab` 0.4.0-alpha (4), minimum SDK 29 and target SDK 34. Disabled backup and the absence of Internet, broad storage, full package visibility and installation permissions were confirmed in the APK. `apksigner verify --print-certs` verified the APK; its signer certificate SHA-256 matched the handset's installed v0.3 APK.
+- Debug APK `app/build/outputs/apk/debug/app-debug.apk` is 24,481,285 bytes. SHA-256 `fbfad88eb666748e94f093aff93b7bb81774007a49c3edc7ae39877011edbff1`.
+
+### Handset
+
+- `adb install -r` succeeded and the package reported code 4 and version 0.4.0-alpha. The app launched. All three DataStore files and the main NotiFlow database matched their checksums immediately before and after install. The SQLite WAL and shared memory sidecars changed; byte checks on the main database alone do not validate every notification or rule.
+- The FileLab entry opened and exposed Explorer, Archives, APK Lens and Integrity. Created a dedicated synthetic folder containing two short matching text fixtures, an empty move destination and the previous DroidLab APK for external inspection.
+- Android's folder picker opened. At handoff, owner authorization for the synthetic folder was still pending. ZIP creation and extraction, hash comparison, APK Lens metadata and export, Explorer file mutations, provider revocation and split APK coverage still need handset verification. The local unit tests cover synthetic ZIPs, paths, limits, cleanup, hash correctness and split backup filenames. No other installed app was inspected.
+- Next, grant the synthetic folder from Explorer and exercise the four tools. Use an owner-approved split application for split export coverage. Keep the v0.3 checkpoint on `main` and leave the v0.4 build on the feature branch.

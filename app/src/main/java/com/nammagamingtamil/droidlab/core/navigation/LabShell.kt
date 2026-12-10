@@ -14,6 +14,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import com.nammagamingtamil.droidlab.R
 import com.nammagamingtamil.droidlab.feature.focusos.*
+import com.nammagamingtamil.droidlab.feature.filelab.FileLabModel
+import com.nammagamingtamil.droidlab.feature.filelab.FileLabScreen
+import com.nammagamingtamil.droidlab.feature.filelab.filelab
 import com.nammagamingtamil.droidlab.feature.notiflow.notiflow
 import com.nammagamingtamil.droidlab.feature.notiflow.capture.NotiAccess
 import com.nammagamingtamil.droidlab.feature.notiflow.ui.NotiScreen
@@ -31,9 +34,9 @@ private enum class Tab(val title: Int, val icon: ImageVector) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LabShell(
+internal fun LabShell(
     choices: Choices, profile: (Profile) -> Unit, theme: (ThemeMode) -> Unit,
-    visibility: (String, Boolean) -> Unit, messages: SnackbarHostState, noti: NotiAccess, focus: FocusStore,
+    visibility: (String, Boolean) -> Unit, messages: SnackbarHostState, noti: NotiAccess, focus: FocusStore, files: FileLabModel,
 ) {
     var route by rememberSaveable { mutableStateOf(Tab.Home.name) }
     val module = modules.find { it.route == route }
@@ -66,6 +69,7 @@ fun LabShell(
                 when {
                     module == notiflow -> NotiScreen(noti) { route = Tab.Home.name }
                     module == focusos -> FocusScreen(focus, choices.profile)
+                    module == filelab -> FileLabScreen(files)
                     module != null -> ModuleDetails(module)
                     route == Tab.Settings.name -> Settings(choices, theme, visibility)
                     route == Tab.Automation.name -> Automation(choices.profile, profile)

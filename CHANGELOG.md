@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0-alpha
+
+- Add FileLab Explorer with authorized folders, file actions, multi-selection and collision-safe copies.
+- Create, list and extract standard ZIP archives, including selected files.
+- Inspect visible installed apps and selected APK files. Export a base APK or a ZIP containing the base and splits.
+- Stream SHA-256 checks and compare two selected files or a trusted reference hash.
+
 ## 0.3.0-alpha
 
 - Add FocusOS timers, Pomodoro sessions, daily goals, history, observed app usage, limit warnings and opt-in DND.

@@ -10,8 +10,8 @@ android {
         applicationId = "com.nammagamingtamil.droidlab"
         minSdk = 29
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0-alpha"
+        versionCode = 4
+        versionName = "0.4.0-alpha"
     }
     buildFeatures {
         compose = true

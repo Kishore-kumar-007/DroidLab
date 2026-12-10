@@ -9,5 +9,6 @@ val filelab = LabModule(
     category = R.string.filelab_category,
     description = R.string.filelab_desc,
     plannedFeatures = listOf(R.string.filelab_first, R.string.filelab_second),
+    availability = R.string.nf_available,
     accent = 0xFFFFA575,
 )

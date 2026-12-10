@@ -1,3 +1,95 @@
 # Progress
-Milestone: 0.1 foundation. Status: not implemented. Starter specifications only; no Android build or device test performed yet.
+Initial state before implementation — starter specifications only, with no Android build or device testing.
 Record each implementation session here: date, changes, commands, test results, blockers and next task.
+
+## 2026-12-10 · Foundation implementation
+
+The session began on a clean main branch containing the four specification files. Implemented the single-module Kotlin/Compose application, six registry-driven detail routes, dashboard, automation and settings. A lifecycle-aware view model owns the preference flow. DataStore saves module visibility, profile and appearance. The shared detail screen presents each module’s planned features and implementation status.
+
+### Environment and build
+
+- Checked `git status --short --branch`, `git --version`, `java -version`, `javac -version`, local SDK package directories, Gradle distributions and Maven caches. Git is 2.56.1. The system JDK is 27.0.1.1 and the selected build JDK is OpenJDK 17.0.21.1.
+- Installed SDK platforms include 34 and 37.0. Installed Build Tools include 34.0.0, 36.0.0 and 37.0.0. Selected platform 34 with Build Tools 34.0.0, AGP 8.5.2 and Gradle 8.9 from the local environment. Pinned Kotlin 1.9.24 and its matching Compose compiler 1.5.14.
+- Bootstrapped the wrapper from local Gradle tooling after inspecting its Apache 2.0 licensing. The distribution URL has a pinned SHA-256. Build commands and installation instructions are in the README.
+- Compose UI, DataStore and supporting Kotlin dependencies needed downloads. The first sandboxed `./gradlew --offline :app:testDebugUnitTest` exited 1 before task execution with “Could not determine a usable wildcard IP for this machine.” The approved wrapper run resolved dependencies with local sockets and repository access. Build caches are under the ignored project-local `.local/`.
+- Reviewed the merged manifest. It has one launcher Activity, AndroidX initialization components and an app-scoped signature permission. It declares no services, Internet permission or sensitive device access.
+- The first assembly packaged DataStore’s shared counter native library unstripped. APK signing and test results are recorded below.
+
+### Verification and handoff
+
+- An intermediate rebuild failed at `:app:processDebugResources` with “resource mipmap/ic_launcher (aka com.nammagamingtamil.droidlab:mipmap/ic_launcher) not found.” The incremental merge recorded the moved icon but omitted the merged resource. Restoring its API 26 adaptive-icon folder corrected linking. Added the monochrome launcher layer and explicit backup settings for both Android 12+ and earlier releases.
+- `adb devices` returned an empty list. The SDK has no emulator or system image. Physical-device navigation, Back, preference persistence after relaunch, light/dark/system appearance, rotation, compact screens and TalkBack remain unverified.
+- Next milestone step is a handset acceptance pass. After device installation approval, open each shortcut and return, hide and re-enable a shortcut, select a profile, change themes, and relaunch. Check that choices persist and controls remain usable after rotation, at large font sizes and with TalkBack. Resolve findings before starting NotiFlow.
+
+Final run from an empty app build directory on December 10:
+
+| Check | Result |
+| --- | --- |
+| `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | Exit 0 in 34 seconds. 54 tasks executed, one up-to-date. |
+| JUnit XML | 4 passed, 0 failed, 0 errors, 0 skipped. |
+| Android lint | 0 errors and 19 warnings. 18 dependency or AGP version advisories and one redundant API qualifier on the launcher icon folder. |
+| `apksigner verify --verbose` | Verified APK Signature Scheme v2, one signer. |
+| `aapt dump badging` | Package com.nammagamingtamil.droidlab, version 0.1.0-alpha (1), min SDK 29, target SDK 34, launcher MainActivity. |
+| Debug artifact | `app/build/outputs/apk/debug/app-debug.apk`, 22,220,189 bytes. |
+| SHA-256 | `2d01e75b5c3694dd16a340ea36dcb13f56292716133185dece4a6164a7847d95` |
+
+
+## Foundation owner acceptance
+
+The owner reports personally installing and testing v0.1.0-alpha on a physical Android phone and that it worked smoothly. This supersedes the earlier pending acceptance status. Individual checks remain unspecified.
+
+## NotiFlow 0.2.0-alpha implementation
+
+Added a system-bound listener, versioned Room storage, independent NotiFlow DataStore preferences, live connection state, inbox, rule editor and simulation, insights and suggestions. Added tests for rule precedence, case-insensitive conditions, midnight ranges, protection, classification, deduplication, retention policy and analytics. Preserved Foundation options and incremented the app version code from 1 to 2. The Gradle, SDK and Compose baseline is unchanged. Room 2.6.1 is pinned and uses Kotlin 1.9.24 kapt.
+
+The first Gradle attempt failed because a versioned kapt plugin alias requested a version for a plugin already on the Kotlin classpath. Applying the existing classpath plugin by ID resolved it. Subsequent builds compiled Room and the integrated app. Final verification and device results follow below.
+
+### Build and package verification
+
+- A later run failed at `:app:compileDebugKotlin` because `NotiRepository` referenced a missing `NotiDao.guardedHistory` method. Added the DAO query and reran all requested tasks.
+- `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` exited 0 in 1m 15s. JUnit reported 14 passed (4 Foundation and 10 NotiFlow), zero failures, zero errors and zero skipped.
+- Lint reported zero errors and 38 warnings (24 version advisories, 12 plural-resource suggestions, one KSP recommendation and one launcher qualifier warning). The build also reported a kapt test-processor option warning and a Gradle deprecation summary.
+- `aapt dump badging` confirmed `com.nammagamingtamil.droidlab`, version 0.2.0-alpha (2), minimum SDK 29 and target SDK 34. The merged manifest declares the signature-protected listener, Room’s unexported invalidation service and the existing AndroidX initialization components. It retains disabled backup and requests no Internet permission.
+- `apksigner verify --print-certs` verified the artifact and matched its certificate to the v0.1.0-alpha APK pulled from the phone for inspection. Debug artifact `app/build/outputs/apk/debug/app-debug.apk` is 23,615,589 bytes. SHA-256 `b1fbe7f3cdbcf5f66d907a82722a9ec286f56a2b55efe145b92bc2273785f048`.
+
+### Handset upgrade
+
+ADB identified one authorized handset. `adb -s DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk` returned `Success`. Package inspection confirmed version code 2 and version name 0.2.0-alpha. The SHA-256 of `files/datastore/foundation.preferences_pb` matched before and after the upgrade.
+
+Automated UI checks on the handset observed a cold launch, the Foundation dashboard and appearance page, Back navigation, NotiFlow’s permission-required onboarding, the Rules screen, the empty Insights count, Smart Suggestions and the NotiFlow capture controls. A force-stop and explicit launch reported a second successful cold start. Android’s notification access settings opened for the owner to handle the grant. Live notification checks depend on that manual consent.
+
+After the owner granted notification access through Android Settings, the listener connected on the handset. The first UI automation attempts stopped at the search field and the off-screen onboarding button. Locating the Compose editable field by its accessibility bounds and enabling capture from NotiFlow Settings resolved those harness issues.
+
+The automated handset checks exercised a synthetic shell notification with an exact search filter, College / Work classification, pinning and Android-confirmed snoozing for 15 minutes. A second synthetic notification received Android-confirmed dismissal. The rule editor simulated a synthetic-title Priority rule and showed zero matches before posting the test item. After saving the rule, the posted item displayed its rule name and applied outcome. The automatic shade-action master switch remained off throughout these tests.
+
+A separate in-memory SQLite smoke check used the exported Room schema and the DAO cleanup queries. It confirmed that expired inactive rows are removed, current active rows and unexpired snooze guards survive, and the cap keeps the newest inactive row.
+
+The final correction prevents pausing capture from marking still-present Android notifications as removed. The three Gradle tasks passed again in 1m 8s with 14 tests and the same 38 lint warnings. The final artifact remains 23,615,589 bytes and its verified SHA-256 is `a39ada56419636c795aba8a115796543a15a540c464b463ede430541dbb39569`.
+
+The final APK was installed with a second `install -r`. Version code 2 and listener reconnection were observed, and the Foundation preferences checksum still matched. Capture was restored to off after the smoke tests and the owner’s notification access grant remained active. Filtered crash diagnostics showed zero DroidLab process markers on the handset test date. An earlier PID-only result was from a November 15 crash entry and did not identify DroidLab.
+
+Remaining device coverage includes permission revocation and re-grant, elapsed snooze return, automatic destructive rules with the master switch enabled, and large-font and TalkBack checks. The next milestone remains FocusOS.
+
+## FocusOS + NotiFlow hotfix 0.3.0-alpha
+
+The owner reports that Foundation and NotiFlow work smoothly on the physical handset. Added FocusOS sessions, history, profiles, Usage Access analytics, app limits and optional DND. NotiFlow now opens current notification actions through the active Activity with Android 14 sender options and falls back to the app launcher. Room 1→2 adds a profile scope for rules with a global default for all existing rows. Build tooling and dependencies stay on the previous versions.
+
+- First integrated assembly and unit tests succeeded. Lint failed on the unguarded Android 12 PendingIntent query and the protected-permission check for user-managed Usage Access. Guarded the call and annotated the Usage Access declaration.
+- Final `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` passed in 1m 44s. JUnit reported 20 passed, zero failures, zero skipped. Lint reported zero errors and 39 warnings.
+- Executed the migration SQL against the exported v1 schema with synthetic legacy history and rule rows. Both survived, the old rule became global, and the resulting column matched Room's exported v2 schema.
+- `apksigner` verified the debug APK and matched it to the installed v0.2 certificate. `aapt dump badging` confirmed `com.nammagamingtamil.droidlab`, version 0.3.0-alpha (3), min SDK 29, target 34. The merged manifest retains the protected listener, disables backup and requests no Internet permission. Artifact `app/build/outputs/apk/debug/app-debug.apk` is 23,751,281 bytes, SHA-256 `e2bda4c7170e04931f970f2fdae789fd9fbdc4c45a3eb0d55ef5f24c33058fb3`.
+- Installed with `adb -s DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk` on the only authorized device, a physical handset. Install returned Success, package inspection reported version code 3, and the Foundation and NotiFlow DataStore checksums both matched their pre-upgrade values.
+- The shell notification command rejected the synthetic activity PendingIntent with `Permission Denial: getIntentSender() ... is not allowed to send as package android`. This prevented reproducing the original failure with that fixture. The source inspection found a sender path without Android 14 opt-in options that accepted a send without an exception as success.
+
+- On the handset, automated UI checks observed FocusOS startup and a Coding session, pause persistence after stopping and relaunching the app, resume, finish, Normal profile restoration and the session in History. Usage Access and DND onboarding controls were visible. These special permissions were left for owner consent.
+- A second synthetic shell notification without a content intent exercised Open app. The shell package has no launchable Activity on the handset, and NotiFlow showed the expected launch-error Snackbar.
+- The final daily-focus-goal and ownership/retention tests passed the same three Gradle tasks in 1m 33s. Final JUnit totals were 22 passed, zero failures and zero skipped. Lint remained at zero errors and 39 warnings. The final artifact is 23,755,921 bytes, SHA-256 `d6ab0e86ab1dd0245f873044893acddc62a4792afbb04478d8a1019bbe148467`, with the installed signing certificate matched.
+- The final `install -r` succeeded after a wait in the device installer. Both preference checksums still matched. The on-device NotiFlow Rules and Inbox screens showed the synthetic rule and the synthetic history row created before the upgrade, verifying representative data survived the migration.
+
+## GitHub checkpoint preparation
+
+The owner reports the current app works well on their handset. This checkpoint packages the verified Foundation, NotiFlow and FocusOS work and leaves UI refinement and broader optimization for later milestones.
+
+The existing Git history contained one documentation commit. The publication copy removes handset identifiers and keeps APKs, caches, signing material and device test data local. Reviewed resolved runtime licensing and retained the Gradle distribution license and notice.
+
+The checkpoint Gradle verification exited 0. The verified reports show 22 unit tests, zero failures or skipped tests, and zero lint errors with 39 warnings. The signed APK uses package `com.nammagamingtamil.droidlab`, version 0.3.0-alpha (3), minimum API 29 and target API 34. The release asset is 23,755,921 bytes with SHA-256 `d6ab0e86ab1dd0245f873044893acddc62a4792afbb04478d8a1019bbe148467`.

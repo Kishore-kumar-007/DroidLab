@@ -12,3 +12,8 @@
 Run ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug (or separate commands if needed). Test registry IDs, profile defaults and module preference mapping. Verify dashboard navigation, back, visibility persistence and profile persistence on real device; only report device tests when actually executed. Check light/dark theme, rotation, small screen and accessibility. Report APK path and size. If SDK or network missing, report blocker and do not claim build passed.
 ## Out of scope
 Actual notification capture, app blocking, KDE Connect, Bluetooth protocols, archive extraction, root/Shizuku, background jobs and custom launcher. No automatic system changes.
+
+
+## Acceptance
+
+The project owner reports installing v0.1.0-alpha on a physical Android phone and that it worked smoothly. This acceptance is user-reported. Individual test results were not supplied. The [progress log](PROGRESS.md) records the earlier build verification and subsequent NotiFlow update.

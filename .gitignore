@@ -11,7 +11,8 @@ keystore.properties
 captures/
 
 # Local credentials, binaries and test artifacts
-/.agents/
+/.agents/*
+!/.agents/skills/
 /.aws/
 /.codex/
 .env

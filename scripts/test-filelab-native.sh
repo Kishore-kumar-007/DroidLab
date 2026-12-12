@@ -8,6 +8,9 @@ cmake -G Ninja -S app/src/main/cpp -B "$native/host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$native/host" --target filelabarchive --parallel 4
 python3 scripts/native-tests/fixtures.py "$native/host/vendor/libarchive-3.8.11" "$native/fixtures"
 modules="${GRADLE_USER_HOME:-$PWD/.local/gradle}/caches/modules-2/files-2.1"
+if [ ! -d "$modules/org.jetbrains.kotlin" ] && [ -n "${GRADLE_RO_DEP_CACHE:-}" ]; then
+    modules="$GRADLE_RO_DEP_CACHE/modules-2/files-2.1"
+fi
 version=1.9.24
 deps=("$modules"/org.jetbrains.kotlin/{kotlin-compiler-embeddable,kotlin-daemon-embeddable,kotlin-script-runtime,kotlin-stdlib}/"$version"/*/*.jar
       "$modules"/org.jetbrains.intellij.deps/trove4j/*/*/*.jar "$modules"/org.jetbrains/annotations/13.0/*/*.jar)

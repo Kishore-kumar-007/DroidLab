@@ -1,0 +1,18 @@
+# Corresponding Source for the v0.5.1-alpha debug APK
+
+Get the source bundle from the [v0.5.1-alpha prerelease](https://github.com/Kishore-kumar-007/DroidLab/releases/tag/v0.5.1-alpha), alongside the APK and checksums. The bundle contains the complete Git tree at the annotated release tag and the exact libarchive archive used by FileLab. The [tagged source](https://github.com/Kishore-kumar-007/DroidLab/tree/v0.5.1-alpha) also remains available in Git.
+
+1. Extract the source bundle and enter its top-level directory. The tracked tree contains the app sources, Gradle wrapper and configuration, native build scripts, test fixtures and license notices.
+2. Put the supplied libarchive tarball in the location expected by the native build.
+
+   ```sh
+   mkdir -p .local/filelab-native
+   cp upstream/libarchive-3.8.11.tar.xz .local/filelab-native/
+   sh scripts/prepare-filelab-native.sh
+   ```
+
+   The preparation script verifies SHA-256 `a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2`. CMake independently checks the digest before extracting the source.
+3. Use JDK 17, Android SDK Platform 34, Build Tools 34.0.0, NDK 27.1.12297006 and Android SDK CMake 3.30.5. Set `JAVA_HOME` and `ANDROID_HOME` to those installations. Run the Gradle tasks in the [build guide](../README.md#build). Gradle resolves the pinned Maven dependencies from the repositories in [settings.gradle.kts](../settings.gradle.kts). The checkpoint's resolved runtime coordinates are provided with the prerelease.
+4. The build produces `app/build/outputs/apk/debug/app-debug.apk`. You can build and install a modified APK using your own Android debug signing key. Android requires the same signer for an in-place update of an existing install. To keep both versions, assign your modified build a separate application ID before building. Release signing material and private runtime data are outside the source bundle.
+
+AudioScope's modified QuickBuds code is present in the tagged tree. The original QuickBuds source remains available at [v6.5.1 commit 3f8e25c](https://github.com/spizganed/QuickBuds/tree/3f8e25c1fc953fd3683fa88a00d6a5ba7d28bf08). See the [modification notice](../NOTICE), [GPL text](../LICENSE) and [third-party inventory](THIRD_PARTY.md).

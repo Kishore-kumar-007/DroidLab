@@ -5,9 +5,9 @@
 | 0.1 | Implemented | Foundation and dashboard |
 | 0.2 | Implemented | NotiFlow history, rules and insights |
 | 0.3 | Alpha checkpoint | FocusOS and NotiFlow notification opening changes |
-| 0.4 | FileLab implemented on feature branch | FileLab and APK Lens. SystemLab remains planned. |
-| 0.5 | Research planned | ArchLink and Linux interoperability |
-| 0.6 | Research planned | AudioScope device support |
+| 0.4 | Implemented | FileLab and APK Lens, with ZIP, RAR and TAR support |
+| 0.5 | Development checkpoint | AudioScope for realme Buds Air 7. Owner accepted v0.5.1-alpha. Detailed LHDC negotiation and BLE case-battery lookup remain pending. |
+| 0.6 | Next on develop | ArchLink and Linux interoperability research. Review upstream licenses and pairing behavior before implementation. |
 | 0.7 | Planned | Broader DroidEngine automation |
 | 1.0 | Planned | Stabilization, accessibility and integration coverage |
 

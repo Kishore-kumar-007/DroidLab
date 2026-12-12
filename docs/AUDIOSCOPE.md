@@ -33,7 +33,7 @@ Pairing is managed by Android. Nearby devices access exposes paired-device names
 
 ## Licensing
 
-QuickBuds copyright © 2026 spizganed and its contributors. Its adapted source in AudioScope is GPL-3.0-or-later. The pinned source's full GPL version 3 text accompanies the build. See the third-party inventory for planned distribution obligations. [QuickBuds license](https://github.com/spizganed/QuickBuds/blob/3f8e25c1fc953fd3683fa88a00d6a5ba7d28bf08/LICENSE) · [DroidLab third-party inventory](THIRD_PARTY.md#audioscope-quickbuds-protocol-adaptation)
+QuickBuds copyright © 2026 spizganed and its contributors. Its adapted source in AudioScope is GPL-3.0-or-later. The pinned source's full GPL version 3 text accompanies the build. See the third-party inventory and Corresponding Source instructions for the released checkpoint. [QuickBuds license](https://github.com/spizganed/QuickBuds/blob/3f8e25c1fc953fd3683fa88a00d6a5ba7d28bf08/LICENSE) · [DroidLab third-party inventory](THIRD_PARTY.md#audioscope-quickbuds-protocol-adaptation)
 
 ## Verification
 
@@ -45,4 +45,4 @@ On v0.5.0, the owner’s Air 7 connected to the debug build and reported left, r
 4. Record the current noise mode and EQ. Change to another supported setting, observe the device's reported value, and restore the original setting. For another toggle, choose a reversible setting and restore it before ending the test.
 5. Disconnect the earbuds at the Bluetooth device level or close the case and observe how AudioScope handles the lost session. Reconnect the earbuds and check that the control session recovers and reads the real settings again. Relaunch DroidLab and verify the existing modules still open.
 
-For v0.5.1, the owner confirmed audible playback through app switches and lock/unlock. Handset diagnostics recorded ten app-switch cycles and over five minutes on Home with A2DP playing over AAC and a single open control socket. Disconnecting controls left A2DP playing. With the empty case closed, the previous case value stayed visible as stale. BLE-sourced case readings and LHDC negotiation remain pending. [Verification record](PROGRESS.md)
+For v0.5.1, the owner confirmed audible playback through app switches and lock/unlock. Handset diagnostics recorded ten app-switch cycles and over five minutes on Home with A2DP playing over AAC and a single open control socket. Disconnecting controls left A2DP playing. With the empty case closed, the previous case value stayed visible as stale. The owner accepted the checkpoint and reports LHDC working. The recorded handset diagnostics measured AAC. Detailed LHDC negotiation and BLE-sourced case readings remain pending. [Verification record](PROGRESS.md)

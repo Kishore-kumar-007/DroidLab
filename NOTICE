@@ -1,0 +1,24 @@
+DroidLab
+Copyright (C) 2026 Kishore Kumar V and DroidLab contributors.
+
+DroidLab project code is licensed under the GNU General Public License,
+version 3 or, at your option, any later version. See LICENSE. Separately
+licensed components retain their own copyright, license and notice terms.
+
+AudioScope includes modified portions of QuickBuds v6.5.1, commit
+3f8e25c1fc953fd3683fa88a00d6a5ba7d28bf08.
+Copyright (C) 2026 spizganed and QuickBuds contributors.
+QuickBuds is licensed under GPL-3.0-or-later.
+https://github.com/spizganed/QuickBuds/tree/3f8e25c1fc953fd3683fa88a00d6a5ba7d28bf08
+
+DroidLab modified the QuickBuds adaptation on 2026-12-12. The changes port
+Classic RFCOMM connection selection, wire framing, OPPO/realme commands and
+realme Buds Air 7 model behavior to Kotlin (AudioBluetooth.kt, AudioFramer.kt,
+AudioProtocol.kt and AudioGestures.kt). The checkpoint adds the device service,
+codec and quality readback, and case battery advertisement parsing constrained
+to the verified paired device (AudioCaseAdvert.kt). The files are under
+app/src/main/java/com/nammagamingtamil/droidlab/feature/audioscope.
+
+FileLab links selected libarchive 3.8.11 readers. Its upstream notices are in
+app/src/main/assets/licenses/libarchive-3.8.11.txt. See docs/THIRD_PARTY.md
+for the dependency inventory and docs/CORRESPONDING_SOURCE.md for build inputs.

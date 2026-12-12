@@ -206,3 +206,11 @@ ANC, Transparency, EQ and gaming mode each changed and were restored with device
 LHDC negotiation and a successful high-quality write remain to be tested on a confirmed compatible link. The A2DP stream on this handset was AAC during the media runs.
 
 With both buds inside, closing and reopening the case produced Reconnecting, Reading device settings, and Ready. All three fresh levels returned at 100%, 100% and 40%. The earbuds reported ANC after their case cycle. AudioScope restored and confirmed the original Normal mode. Natural EQ also matched the original readback.
+
+### Release checkpoint
+
+The owner accepted v0.5.1-alpha as a development checkpoint after testing application switching, media playback and AudioScope. The owner also reported LHDC working. The recorded diagnostics measured AAC. Detailed LHDC negotiation and BLE-sourced charging-case readings remain open verification items.
+
+The owner approved GPL-3.0-or-later and publication through the existing public repository. The release includes project and upstream notices, a debug-signed APK with its SHA-256, and the exact tagged Corresponding Source with the pinned libarchive archive. Runtime components and upstream notices are documented in [THIRD_PARTY.md](THIRD_PARTY.md). [Corresponding Source](CORRESPONDING_SOURCE.md) · [v0.5.1-alpha prerelease](https://github.com/Kishore-kumar-007/DroidLab/releases/tag/v0.5.1-alpha)
+
+The checkpoint Gradle invocation completed with JDK 17 and the unchanged offline toolchain. The test reports show 66 tests, zero failures, errors or skips. Lint reported zero errors and 44 warnings. The release APK matched the verified handset checkpoint hash and reports version 0.5.1-alpha (7), min SDK 29 and target SDK 34.

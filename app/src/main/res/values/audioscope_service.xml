@@ -1,0 +1,5 @@
+<resources>
+    <string name="as_service_channel">AudioScope controls</string>
+    <string name="as_service_ready">Earbud controls connected</string>
+    <string name="as_service_connecting">Connecting earbud controls</string>
+</resources>

@@ -2,7 +2,7 @@
 
 **A local-first Android control center for notifications, focus and device tools.**
 
-DroidLab brings opt-in tools into one dashboard. The private v0.5.0-alpha development build includes Foundation, NotiFlow, FocusOS, FileLab and AudioScope. It targets personal testing on Android 10 and later.
+DroidLab brings opt-in tools into one dashboard. The private v0.5.1-alpha development build includes Foundation, NotiFlow, FocusOS, FileLab and AudioScope. It targets personal testing on Android 10 and later.
 
 ## Project objectives
 
@@ -30,7 +30,7 @@ DroidLab brings opt-in tools into one dashboard. The private v0.5.0-alpha develo
 
 **FileLab** works with folders and files selected in Android’s system picker. Open an archive directly in Explorer to browse its folders or extract selected files. The readers cover standard ZIP, single-volume RAR4 and RAR5, TAR and TAR.GZ. FileLab can also create ZIPs, inspect APKs, export accessible installed APKs and compare SHA-256 hashes. See the [FileLab guide](docs/FILELAB.md).
 
-**AudioScope** opens a separate Bluetooth Classic control connection to paired realme Buds Air 7 earbuds. It shows observed battery and settings, and exposes controls that the earbuds report. Pair through Android and close any competing QuickBuds session before connecting. [AudioScope guide](docs/AUDIOSCOPE.md)
+**AudioScope** opens a separate Bluetooth Classic control connection to paired realme Buds Air 7 earbuds. It shows observed battery and settings, and exposes controls that the earbuds report. Tap Connect controls to start a persistent foreground-service session with an ongoing notification and a disconnect action. Pair through Android and close competing earbud-control apps before connecting. [AudioScope guide](docs/AUDIOSCOPE.md)
 
 ## Privacy and permissions
 
@@ -43,13 +43,13 @@ DroidLab works offline. The app has no Internet permission, accounts, ads or tel
 | Do Not Disturb access | Apply and remove FocusOS’s session-owned DND rule |
 | Notifications on Android 13+ | Show optional focus completion alerts |
 | Boot completed | Reconcile a persisted focus session after a restart |
-| Nearby devices on Android 12+ | List paired devices and communicate with the AudioScope control socket |
+| Nearby devices on Android 12+ | List paired devices, open the AudioScope control socket and optionally run a brief case-battery scan |
 | Android file and folder picker | Grant access to individual FileLab files and folders |
 | Launcher package visibility | List visible launchable apps for APK Lens |
 
 ## Compatibility and architecture
 
-Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version code 6 on the AudioScope feature branch.
+Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version code 7 on the AudioScope feature branch.
 
 One Android app module uses Kotlin, Jetpack Compose and Material 3. Feature packages share a Compose shell and manually wired state. Kotlin coroutines and Flow connect UI and storage. Preferences DataStore holds settings and focus sessions, and Room stores NotiFlow history and rules with versioned schemas. See the [architecture guide](docs/ARCHITECTURE.md).
 
@@ -77,13 +77,13 @@ The local APK is `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `g
 
 ## Install or update
 
-For the v0.3 checkpoint, download the APK and checksum from the GitHub pre-release. Build v0.5.0 locally from the private AudioScope feature branch. Verify the download with `sha256sum -c DroidLab-v0.3.0-alpha-debug.apk.sha256` from the download directory. The APK is a **debug-signed development build for personal testing**.
+For the v0.3 checkpoint, download the APK and checksum from the GitHub pre-release. Build v0.5.1 locally from the private AudioScope feature branch. Verify the download with `sha256sum -c DroidLab-v0.3.0-alpha-debug.apk.sha256` from the download directory. The APK is a **debug-signed development build for personal testing**.
 
-For the locally built v0.5.0 APK, run `adb install -r app/build/outputs/apk/debug/app-debug.apk` with an authorized USB debugging device connected. For the v0.3 checkpoint, substitute the downloaded APK path. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a compatible signing certificate. A locally built APK may use a different debug certificate.
+For the locally built v0.5.1 APK, run `adb install -r app/build/outputs/apk/debug/app-debug.apk` with an authorized USB debugging device connected. For the v0.3 checkpoint, substitute the downloaded APK path. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a compatible signing certificate. A locally built APK may use a different debug certificate.
 
 ## Testing and known limitations
 
-The v0.5.0 private build passed 57 unit tests and debug assembly. Lint reported zero errors and 43 warnings. [Build and handset results](docs/PROGRESS.md)
+The v0.5.1 private build passed 66 unit tests and debug assembly. Lint reported zero errors and 44 warnings. [Build and handset results](docs/PROGRESS.md)
 
 The v0.4.1 debug build passed 38 unit tests and assembled with zero lint errors and 43 warnings. Eight instrumentation cases passed on the owner’s handset, including full and selected extraction against reference hashes for RAR4, RAR5, ZIP, TAR and TAR.GZ. The debug APK is 26,163,528 bytes, an increase of 1,682,243 bytes from v0.4.0. Consult the [FileLab compatibility matrix](docs/FILELAB.md#archive-compatibility) and the [progress log](docs/PROGRESS.md) for actual coverage.
 

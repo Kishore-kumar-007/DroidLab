@@ -9,9 +9,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
+import com.nammagamingtamil.droidlab.app.LabApplication
+import kotlinx.coroutines.CoroutineScope
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -28,7 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal data class AudioDevice(val id: String, val name: String, val audioConnected: Boolean?, val supportedCandidate: Boolean)
 internal enum class AudioLink { Idle, Connecting, Syncing, Ready, Reconnecting, Disconnected, Unsupported, Error }
 internal enum class AudioControl(val part: AudioPart? = null, val tapGesture: AudioTapGesture? = null) {
-    Noise, AncStrength, Equalizer, Gaming, Spatial, Dual, Wear, Wind, Voice,
+    Noise, AncStrength, Equalizer, Gaming, Spatial, Dual, Wear, Wind, Voice, HighQuality,
     LeftDouble(AudioPart.LEFT, AudioTapGesture.DOUBLE), RightDouble(AudioPart.RIGHT, AudioTapGesture.DOUBLE),
     LeftTriple(AudioPart.LEFT, AudioTapGesture.TRIPLE), RightTriple(AudioPart.RIGHT, AudioTapGesture.TRIPLE),
 }
@@ -42,16 +44,110 @@ internal data class AudioScopeState(
     val battery: AudioBattery = AudioBattery(),
     val settings: Map<AudioControl, Int> = emptyMap(),
     val firmware: String? = null,
+    val negotiatedCodec: AudioCodec? = null,
+    val supportedCodecs: Set<AudioCodec> = emptySet(),
     val busy: AudioControl? = null,
     val error: AudioError? = null,
 )
 
-internal class AudioScopeModel(private val app: Application) : AndroidViewModel(app) {
-    private val bluetooth = AudioBluetooth(app)
-    private val mutable = MutableStateFlow(AudioScopeState(permissionNeeded = app.needsAudioBluetoothPermission()))
+internal class AudioScopeRuntime(app: Application) {
+    val mutable = MutableStateFlow(AudioScopeState(permissionNeeded = app.needsAudioBluetoothPermission()))
     val state = mutable.asStateFlow()
-    private var connection: Job? = null
-    private var batteryExpiry: Job? = null
+    val jobs = AudioSessionJobs()
+    var controller: AudioScopeController? = null
+}
+
+internal class AudioScopeModel(private val app: Application) : AndroidViewModel(app) {
+    private val runtime = (app as LabApplication).audioScope
+    private val discovery = AudioBluetooth(app)
+    val state = runtime.state
+    private var visible = false
+    private val changes = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = refreshDevices()
+    }
+
+    fun start() {
+        if (visible) return
+        visible = true
+        registerAudioChanges(app, changes)
+        refreshDevices()
+    }
+
+    fun stop() {
+        if (!visible) return
+        visible = false
+        app.unregisterReceiver(changes)
+        discovery.closeProfiles()
+    }
+
+    override fun onCleared() = stop()
+
+    fun refreshDevices() {
+        if (!visible) return
+        runtime.controller?.let {
+            discovery.closeProfiles()
+            it.refreshDevices()
+            return
+        }
+        val needsPermission = app.needsAudioBluetoothPermission()
+        try {
+            val enabled = discovery.enabled
+            if (enabled) discovery.observeProfiles(::refreshDevices) else discovery.closeProfiles()
+            val devices = if (enabled) discovery.devices() else emptyList()
+            runtime.mutable.update { old ->
+                old.copy(permissionNeeded = needsPermission, bluetoothEnabled = enabled, devices = devices,
+                    selected = old.selected?.let { selection -> devices.find { it.id == selection.id } ?: selection.copy(audioConnected = null) })
+            }
+        } catch (_: SecurityException) {
+            runtime.mutable.update { it.copy(permissionNeeded = true, bluetoothEnabled = false, devices = emptyList()) }
+        }
+    }
+
+    fun connect(device: AudioDevice) {
+        if (!visible || !state.value.bluetoothEnabled || !device.supportedCandidate || runtime.controller != null) return
+        try {
+            AudioScopeService.connect(app, device.id)
+        } catch (_: SecurityException) {
+            refreshDevices()
+        } catch (_: IllegalStateException) {
+            runtime.mutable.update { it.copy(error = AudioError.Connection) }
+        }
+    }
+
+    fun disconnect() {
+        runtime.controller?.disconnect()
+    }
+
+    fun refresh() {
+        refreshDevices()
+        runtime.controller?.refresh()
+    }
+
+    fun set(control: AudioControl, value: Int) {
+        runtime.controller?.set(control, value)
+    }
+}
+
+private fun registerAudioChanges(context: Context, receiver: BroadcastReceiver) {
+    val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
+        addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+        addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+    }
+    ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+}
+
+internal class AudioScopeController(
+    private val app: Application,
+    private val runtime: AudioScopeRuntime,
+    private val scope: CoroutineScope,
+    private val endService: () -> Unit,
+) {
+    private val bluetooth = AudioBluetooth(app)
+    private val mutable = runtime.mutable
+    private val state = runtime.state
+    private var caseScan: Job? = null
+    private var lastCaseScanAt: Long? = null
     private var actions: Channel<AudioAction>? = null
     private var foreground = false
     private val changes = object : BroadcastReceiver() {
@@ -61,13 +157,7 @@ internal class AudioScopeModel(private val app: Application) : AndroidViewModel(
     fun start() {
         if (foreground) return
         foreground = true
-        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
-            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
-            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
-            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
-        }
-        // Android Bluetooth broadcasts can originate in the privileged Bluetooth process.
-        ContextCompat.registerReceiver(app, changes, filter, ContextCompat.RECEIVER_EXPORTED)
+        registerAudioChanges(app, changes)
         refreshDevices()
     }
 
@@ -75,13 +165,15 @@ internal class AudioScopeModel(private val app: Application) : AndroidViewModel(
         if (!foreground) return
         foreground = false
         app.unregisterReceiver(changes)
-        disconnect()
+        runtime.jobs.stop()
+        actions?.close()
+        actions = null
+        caseScan?.cancel()
+        val current = state.value.status
+        if (current in setOf(AudioLink.Connecting, AudioLink.Syncing, AudioLink.Ready, AudioLink.Reconnecting)) {
+            disconnected(AudioLink.Disconnected)
+        }
         bluetooth.closeProfiles()
-    }
-
-    override fun onCleared() {
-        stop()
-        super.onCleared()
     }
 
     fun refreshDevices() {
@@ -108,61 +200,67 @@ internal class AudioScopeModel(private val app: Application) : AndroidViewModel(
     }
 
     private fun unavailable(reason: AudioError) {
-        disconnect()
+        runtime.jobs.stop()
         bluetooth.closeProfiles()
         mutable.update { it.copy(permissionNeeded = reason == AudioError.Permission, bluetoothEnabled = false,
-            devices = emptyList(), selected = null, battery = AudioBattery(), error = reason) }
+            devices = emptyList(), selected = null, battery = AudioBattery(), status = AudioLink.Disconnected,
+            settings = emptyMap(), negotiatedCodec = null, supportedCodecs = emptySet(), busy = null, error = reason) }
+        endService()
     }
 
-    fun connect(device: AudioDevice) {
-        if (!foreground || !state.value.bluetoothEnabled) return
-        val previous = connection
-        disconnect()
-        mutable.update { it.copy(selected = device, battery = AudioBattery(), error = null,
+    fun connect(address: String) {
+        if (!foreground || !state.value.bluetoothEnabled || actions != null) return
+        val device = state.value.devices.firstOrNull { it.id == address && it.supportedCandidate }
+        if (device == null) {
+            disconnected(AudioLink.Unsupported)
+            endService()
+            return
+        }
+        mutable.update { it.copy(selected = device, battery = if (it.selected?.id == address) it.battery.stale() else AudioBattery(), error = null,
             status = if (device.supportedCandidate) AudioLink.Connecting else AudioLink.Unsupported) }
-        if (!device.supportedCandidate) return
-
         val queue = Channel<AudioAction>(1)
         actions = queue
-        connection = viewModelScope.launch {
-            previous?.join()
+        runtime.jobs.start(scope) {
             var reconnects = 0
             while (true) {
                 var wasReady = false
                 try {
                     runLink(device, queue) { wasReady = true }
-                    return@launch
+                    return@start
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: UnsupportedAudioDevice) {
                     disconnected(AudioLink.Unsupported)
-                    return@launch
+                    endService()
+                    return@start
                 } catch (_: SecurityException) {
                     unavailable(AudioError.Permission)
-                    return@launch
+                    return@start
                 } catch (failure: IOException) {
                     if ((!wasReady && reconnects == 0) || reconnects >= 2) {
                         disconnected(AudioLink.Error, if (failure is AudioHandshakeTimeout) AudioError.Timeout else AudioError.Connection)
-                        return@launch
+                        endService()
+                        return@start
                     }
                     disconnected(AudioLink.Reconnecting)
                     reconnects++
-                    delay(1500L * reconnects)
+                    delay(2000L * reconnects * reconnects)
                 }
             }
         }
     }
 
     fun disconnect() {
-        connection?.cancel()
+        runtime.jobs.stop()
         actions?.close()
         actions = null
         disconnected(if (state.value.selected == null) AudioLink.Idle else AudioLink.Disconnected)
+        endService()
     }
 
     private fun disconnected(status: AudioLink, error: AudioError? = null) {
-        batteryExpiry?.cancel()
-        mutable.update { it.copy(status = status, settings = emptyMap(), firmware = null, busy = null, battery = it.battery.stale(), error = error) }
+        caseScan?.cancel()
+        mutable.update { it.copy(status = status, settings = emptyMap(), firmware = null, negotiatedCodec = null, supportedCodecs = emptySet(), busy = null, battery = it.battery.stale(), error = error) }
     }
 
     fun refresh() {
@@ -209,10 +307,15 @@ internal class AudioScopeModel(private val app: Application) : AndroidViewModel(
                     }
                     if (sent == null) throw AudioHandshakeTimeout()
                 }, settingChanged = { values -> mutable.update { it.copy(settings = values) } },
-                    batteryChanged = ::batteryChanged, firmwareChanged = { version -> mutable.update { it.copy(firmware = version) } })
+                    batteryChanged = ::batteryChanged,
+                    firmwareChanged = { version -> mutable.update { it.copy(firmware = version) } },
+                    codecChanged = { negotiated, supported ->
+                        mutable.update { it.copy(negotiatedCodec = negotiated, supportedCodecs = supported) }
+                    })
                 session.synchronize()
                 mutable.update { it.copy(status = AudioLink.Ready, error = null) }
                 onReady()
+                maybeScanCase()
                 while (true) {
                     select<Unit> {
                         incoming.onReceive { session.observe(it) }
@@ -220,6 +323,7 @@ internal class AudioScopeModel(private val app: Application) : AndroidViewModel(
                             val error = when (action) {
                                 AudioAction.Refresh -> {
                                     session.refresh()
+                                    maybeScanCase()
                                     null
                                 }
                                 is AudioAction.Setting -> session.change(action.control, action.value)
@@ -238,11 +342,26 @@ internal class AudioScopeModel(private val app: Application) : AndroidViewModel(
     }
 
     private fun batteryChanged(levels: Map<AudioPart, AudioBatteryReading?>) {
-        mutable.update { it.copy(battery = it.battery.merge(levels)) }
-        batteryExpiry?.cancel()
-        batteryExpiry = viewModelScope.launch {
-            delay(7 * 60_000L)
-            mutable.update { it.copy(battery = it.battery.stale()) }
+        val now = SystemClock.elapsedRealtime()
+        mutable.update { it.copy(battery = it.battery.merge(levels, now)) }
+        maybeScanCase()
+    }
+
+    private fun maybeScanCase() {
+        val snapshot = state.value
+        val device = snapshot.selected ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (snapshot.status != AudioLink.Ready || !hasAudioCaseScanPermission(app) ||
+            snapshot.battery.case?.freshness(now) == AudioBatteryFreshness.Live ||
+            caseScan?.isActive == true || lastCaseScanAt?.let { now - it < 300_000 } == true) return
+        lastCaseScanAt = now
+        val previousCase = snapshot.battery.case
+        caseScan = scope.launch {
+            val result = scanAir7Case(app, device.id) ?: return@launch
+            mutable.update {
+                if (it.status != AudioLink.Ready || it.selected?.id != device.id || it.battery.case != previousCase) it
+                else it.copy(battery = it.battery.merge(mapOf(AudioPart.CASE to result), SystemClock.elapsedRealtime()))
+            }
         }
     }
 }

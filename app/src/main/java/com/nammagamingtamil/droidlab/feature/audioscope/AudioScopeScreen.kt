@@ -5,7 +5,9 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -27,7 +29,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.nammagamingtamil.droidlab.R
+import java.util.Date
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun AudioScopeScreen(model: AudioScopeModel) {
@@ -76,7 +81,7 @@ internal fun AudioScopeScreen(model: AudioScopeModel) {
                 if (selected != null) {
                     Text(selected.name, style = MaterialTheme.typography.headlineSmall)
                     Text(stringResource(statusText(state.status)))
-                    AudioBatteryCard(state.battery)
+                    AudioBatteryCard(state.battery, state.status == AudioLink.Ready, model::refresh)
                     if (state.status == AudioLink.Ready) {
                         OutlinedButton(model::refresh, enabled = state.busy == null) { Text(stringResource(R.string.as_refresh)) }
                         AudioSettings(state, model::set)
@@ -146,23 +151,63 @@ private fun errorText(error: AudioError): Int = when (error) {
 }
 
 @Composable
-private fun AudioBatteryCard(battery: AudioBattery) {
+private fun AudioBatteryCard(battery: AudioBattery, connected: Boolean, refresh: () -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    val now by produceState(SystemClock.elapsedRealtime(), battery, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val updates = listOfNotNull(battery.left, battery.right, battery.case)
+                .filterNot { it.stale }
+                .flatMap { listOf(it.observedAtMillis + 120_000L, it.observedAtMillis + AUDIO_BATTERY_STALE_MS) }
+                .distinct()
+                .sorted()
+            value = SystemClock.elapsedRealtime()
+            for (deadline in updates) {
+                if (deadline <= value) continue
+                delay(deadline - value)
+                value = SystemClock.elapsedRealtime()
+            }
+        }
+    }
+    val context = LocalContext.current
+    var scanGranted by remember { mutableStateOf(hasAudioCaseScanPermission(context)) }
+    val scanPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        scanGranted = granted
+        if (granted) refresh()
+    }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.as_battery), style = MaterialTheme.typography.titleMedium)
-            BatteryRow(R.string.as_left, battery.left)
-            BatteryRow(R.string.as_right, battery.right)
-            BatteryRow(R.string.as_case, battery.case)
+            BatteryRow(R.string.as_left, battery.left, now)
+            BatteryRow(R.string.as_right, battery.right, now)
+            BatteryRow(R.string.as_case, battery.case, now)
+            if (connected && Build.VERSION.SDK_INT >= 31 && !scanGranted &&
+                battery.case?.freshness(now) != AudioBatteryFreshness.Live) {
+                Text(stringResource(R.string.as_case_scan_info), style = MaterialTheme.typography.bodySmall)
+                TextButton({ scanPermission.launch(Manifest.permission.BLUETOOTH_SCAN) }) {
+                    Text(stringResource(R.string.as_case_scan_permission))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun BatteryRow(label: Int, level: AudioBatteryLevel?) {
+private fun BatteryRow(label: Int, level: AudioBatteryLevel?, now: Long) {
+    val context = LocalContext.current
     val value = if (level == null) stringResource(R.string.as_unknown) else {
         val percent = stringResource(R.string.as_percentage, level.percent)
-        val charging = if (level.charging) stringResource(R.string.as_charging, percent) else percent
-        if (level.stale) stringResource(R.string.as_stale, charging) else charging
+        val freshness = level.freshness(now)
+        if (freshness == AudioBatteryFreshness.Live) {
+            if (level.charging) stringResource(R.string.as_charging, percent) else percent
+        } else {
+            val elapsed = (now - level.observedAtMillis).coerceAtLeast(0L)
+            val whenRead = DateFormat.getTimeFormat(context).format(Date(System.currentTimeMillis() - elapsed))
+            stringResource(
+                if (freshness == AudioBatteryFreshness.Stale) R.string.as_stale else R.string.as_last_reading,
+                percent,
+                whenRead,
+            )
+        }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(label), Modifier.weight(1f))
@@ -199,6 +244,7 @@ private fun AudioSettings(state: AudioScopeState, change: (AudioControl, Int) ->
     if (advanced) {
         Text(stringResource(R.string.as_model_air7))
         state.firmware?.let { Text(stringResource(R.string.as_firmware, it)) }
+        AdvancedAudio(state, change)
         settings[AudioControl.Wear]?.let { ToggleSetting(R.string.as_wear, it, enabled) { v -> change(AudioControl.Wear, v) } }
         settings[AudioControl.Wind]?.let { ToggleSetting(R.string.as_wind, it, enabled) { v -> change(AudioControl.Wind, v) } }
         for ((control, label) in listOf(AudioControl.LeftDouble to R.string.as_left_double,
@@ -210,6 +256,48 @@ private fun AudioSettings(state: AudioScopeState, change: (AudioControl, Int) ->
                 GestureSelector(label, index, choices, enabled) { change(control, it) }
             }
         }
+    }
+}
+
+@Composable
+private fun AdvancedAudio(state: AudioScopeState, change: (AudioControl, Int) -> Unit) {
+    var requestedQuality by remember(state.selected?.id) { mutableStateOf<Int?>(null) }
+    Text(stringResource(R.string.as_advanced_audio), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.as_model_codecs))
+    if (state.supportedCodecs.isNotEmpty()) {
+        Text(stringResource(R.string.as_link_codecs, state.supportedCodecs.joinToString { it.displayName }))
+    }
+    val codec = state.negotiatedCodec?.takeIf { state.selected?.audioConnected == true }
+    Text(stringResource(R.string.as_reported_codec, codec?.displayName ?: stringResource(R.string.as_unknown)))
+    state.settings[AudioControl.HighQuality]?.let { quality ->
+        ToggleSetting(R.string.as_high_quality, quality, state.busy == null) { requestedQuality = it }
+        Text(stringResource(R.string.as_quality_explanation))
+    }
+    Text(stringResource(R.string.as_codec_explanation))
+    SettingsLink(R.string.as_bluetooth_settings, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+    requestedQuality?.let { requested ->
+        val incompatibleCodec = requested == 1 && codec?.allowsHighQuality == false
+        val guidance = when {
+            incompatibleCodec -> R.string.as_quality_incompatible
+            requested == 1 && state.settings[AudioControl.Spatial] == 1 -> R.string.as_quality_spatial_warning
+            else -> R.string.as_quality_renegotiation
+        }
+        AlertDialog(
+            onDismissRequest = { requestedQuality = null },
+            title = { Text(stringResource(R.string.as_high_quality)) },
+            text = { Text(stringResource(guidance)) },
+            confirmButton = {
+                TextButton({
+                    requestedQuality = null
+                    if (!incompatibleCodec) change(AudioControl.HighQuality, requested)
+                }) { Text(stringResource(if (incompatibleCodec) R.string.as_quality_close else R.string.as_quality_apply)) }
+            },
+            dismissButton = {
+                if (!incompatibleCodec) TextButton({ requestedQuality = null }) {
+                    Text(stringResource(R.string.as_quality_cancel))
+                }
+            }
+        )
     }
 }
 

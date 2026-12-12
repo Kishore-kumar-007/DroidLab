@@ -35,12 +35,22 @@ class AudioExchangeTest {
         assertEquals((1..191).toList() + 1, ids)
     }
 
-    @Test fun incompleteBatterySnapshotMarksPreviousCaseStale() {
-        val battery = AudioBattery(case = AudioBatteryLevel(76, false))
-        assertEquals(
-            AudioBattery(left = AudioBatteryLevel(67, true), case = AudioBatteryLevel(76, false, stale = true)),
-            battery.merge(mapOf(AudioPart.LEFT to AudioBatteryReading(67, true))),
-        )
-        assertEquals(null, battery.merge(mapOf(AudioPart.CASE to null)).case)
+    @Test fun partialReadPreservesCaseObservationUntilItsOwnExpiry() {
+        val originalCase = AudioBatteryLevel(76, false, observedAtMillis = 1_000)
+        val battery = AudioBattery(case = originalCase)
+        val merged = battery.merge(mapOf(AudioPart.LEFT to AudioBatteryReading(67, true)), 80_000)
+        assertEquals(originalCase, merged.case)
+        assertEquals(AudioBatteryLevel(67, true, observedAtMillis = 80_000), merged.left)
+        val aged = merged.expire(422_000L)
+        assertEquals(originalCase.copy(stale = true), aged.case)
+        assertEquals(false, aged.left?.stale)
+        assertEquals(AudioBatteryFreshness.LastKnown, aged.left?.freshness(422_000L))
+    }
+
+    @Test fun unknownValueMarksAnExistingReadingStaleAndLeavesUnknownAsUnknown() {
+        val originalCase = AudioBatteryLevel(76, false, observedAtMillis = 1_000)
+        val levels = mapOf(AudioPart.CASE to null)
+        assertEquals(originalCase.copy(stale = true), AudioBattery(case = originalCase).merge(levels, 3000).case)
+        assertNull(AudioBattery().merge(levels, 3000).case)
     }
 }

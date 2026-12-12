@@ -10,12 +10,22 @@ internal class AudioControlSession(
     private val settingChanged: (Map<AudioControl, Int>) -> Unit,
     private val batteryChanged: (Map<AudioPart, AudioBatteryReading?>) -> Unit,
     private val firmwareChanged: (String) -> Unit = {},
+    private val codecChanged: (AudioCodec?, Set<AudioCodec>) -> Unit = { _, _ -> },
 ) {
     private val exchange = AudioExchange(packets, send, ::observe)
     private var capabilities: AudioCapabilities? = null
     private var identified = false
     private val settings = mutableMapOf<AudioControl, Int>()
     private val revisions = mutableMapOf<AudioControl, Long>()
+    private var offeredCodecs = emptySet<AudioCodec>()
+    private var reportedCodec: AudioCodec? = null
+
+    // Upstream only trusts 0x0114 on models that answer the codec-list query.
+    private fun trustedCodec(): AudioCodec? = reportedCodec?.takeIf {
+        it in offeredCodecs || (it == AudioCodec.LHDC && AudioCodec.LHDC_V5 in offeredCodecs)
+    }
+
+    private fun publishCodecs() = codecChanged(trustedCodec(), offeredCodecs)
 
     suspend fun synchronize() {
         delay(300)
@@ -50,10 +60,27 @@ internal class AudioControlSession(
         }
     }
 
+    private suspend fun refreshNegotiatedCodec(caps: AudioCapabilities) {
+        if (!caps.supports(0x0114) || offeredCodecs.isEmpty()) return
+        reportedCodec = null
+        publishCodecs()
+        exchange.request(AudioProtocol.codecRead(exchange.sequence()), 750)
+    }
+
     fun observe(packet: AudioPacket) {
         if (!identified) return
         val caps = capabilities ?: return
         val updated = when (val event = AudioProtocol.decode(packet, caps)) {
+            is AudioUpdate.ReportedCodec -> {
+                reportedCodec = event.codec
+                publishCodecs()
+                false
+            }
+            is AudioUpdate.OfferedCodecs -> {
+                offeredCodecs = event.codecs
+                publishCodecs()
+                false
+            }
             is AudioUpdate.Firmware -> {
                 firmwareChanged(event.version)
                 false
@@ -113,6 +140,11 @@ internal class AudioControlSession(
     suspend fun change(control: AudioControl, value: Int): AudioError? {
         if (control !in settings || value !in control.range()) return AudioError.Unconfirmed
         val caps = capabilities ?: return AudioError.Unconfirmed
+        if (control == AudioControl.HighQuality && value == 1) {
+            // Observe the link again before applying the same codec guard QuickBuds uses.
+            refreshNegotiatedCodec(caps)
+            if (trustedCodec()?.allowsHighQuality == false) return AudioError.Rejected
+        }
         val tap = control.tapGesture
         val gestureTable = if (tap == null) null else {
             val reported = exchange.request(AudioProtocol.gestureRead(exchange.sequence())) ?: return AudioError.Timeout
@@ -137,17 +169,23 @@ internal class AudioControlSession(
         val result = response?.let { AudioProtocol.decode(it, caps) } as? AudioUpdate.WriteResult
         if (result?.status != null && result.status != 0) return AudioError.Rejected
 
+        val affectsAudioLink = control in setOf(AudioControl.HighQuality, AudioControl.Gaming,
+            AudioControl.Dual, AudioControl.Spatial)
         val read = when (control) {
             AudioControl.Noise, AudioControl.AncStrength -> AudioProtocol::noiseRead
             AudioControl.Equalizer -> AudioProtocol::eqRead
             else -> if (tap != null) AudioProtocol::gestureRead
+            else if (affectsAudioLink) { s: Int -> AudioProtocol.switchRead(s, caps = caps) }
             else { s: Int -> AudioProtocol.switchRead(s, toggles.getValue(control), caps) }
         }
         repeat(3) {
             // Low latency can take around a second to apply after the ACK.
             delay(if (control == AudioControl.Gaming) 400 else 200)
             exchange.request(read(exchange.sequence()), 600)
-            if (revision(control) > version && settings[control] == value) return null
+            if (revision(control) > version && settings[control] == value) {
+                if (affectsAudioLink) refreshNegotiatedCodec(caps)
+                return null
+            }
         }
         if (revision(control) == version) {
             settings.remove(control)
@@ -167,6 +205,7 @@ internal class AudioControlSession(
             AudioControl.Wear to AudioToggle.WEAR,
             AudioControl.Wind to AudioToggle.WIND,
             AudioControl.Voice to AudioToggle.VOICE,
+            AudioControl.HighQuality to AudioToggle.HI_RES,
         )
     }
 }

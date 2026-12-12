@@ -34,7 +34,10 @@
     <string name="as_unknown">Unknown</string>
     <string name="as_percentage">%1$d%%</string>
     <string name="as_charging">%1$s · Charging</string>
-    <string name="as_stale">%1$s · Last reading</string>
+    <string name="as_last_reading">%1$s · Last read at %2$s</string>
+    <string name="as_stale">%1$s · Stale since last reading at %2$s</string>
+    <string name="as_case_scan_info">Optional Bluetooth scan access lets AudioScope look briefly for a case reading from your connected earbuds.</string>
+    <string name="as_case_scan_permission">Allow case battery lookup</string>
     <string name="as_noise">Noise control</string>
     <string name="as_strength">Noise cancellation strength</string>
     <string name="as_equalizer">Equalizer</string>
@@ -71,4 +74,17 @@
     <string name="as_tap_next">Next track</string>
     <string name="as_tap_up">Volume up</string>
     <string name="as_tap_down">Volume down</string>
+    <string name="as_advanced_audio">Advanced Audio</string>
+    <string name="as_model_codecs">Buds Air 7 supports LHDC 5.0, AAC and SBC. LHDC requires a compatible phone.</string>
+    <string name="as_link_codecs">Codecs reported by the earbuds: %1$s</string>
+    <string name="as_reported_codec">Last reported link codec: %1$s</string>
+    <string name="as_high_quality">High-quality audio mode</string>
+    <string name="as_quality_explanation">This is an earbud preference. It does not select the phone’s Bluetooth codec.</string>
+    <string name="as_codec_explanation">Use Android Bluetooth settings or Developer options to view or change available codec, bitrate, sample-rate and bit-depth options. Some phones hide or limit these options.</string>
+    <string name="as_quality_incompatible">The earbuds report a codec that does not support this mode. Select LHDC in Android’s Bluetooth settings, then refresh the readings.</string>
+    <string name="as_quality_renegotiation">Changing this setting may briefly interrupt playback while Bluetooth renegotiates. AudioScope will read the setting back after the link recovers.</string>
+    <string name="as_quality_spatial_warning">Spatial audio is on. The earbuds may refuse high-quality mode or change their audio mode. Applying this setting may briefly interrupt playback.</string>
+    <string name="as_quality_apply">Apply</string>
+    <string name="as_quality_cancel">Cancel</string>
+    <string name="as_quality_close">Close</string>
 </resources>

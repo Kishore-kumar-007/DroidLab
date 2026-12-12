@@ -30,18 +30,44 @@ internal class AudioExchange(
     }
 }
 
-internal data class AudioBatteryLevel(val percent: Int, val charging: Boolean, val stale: Boolean = false)
+internal enum class AudioBatteryFreshness { Live, LastKnown, Stale }
+
+internal data class AudioBatteryLevel(
+    val percent: Int,
+    val charging: Boolean,
+    val stale: Boolean = false,
+    val observedAtMillis: Long,
+) {
+    fun freshness(nowMillis: Long): AudioBatteryFreshness = when {
+        stale || nowMillis - observedAtMillis >= AUDIO_BATTERY_STALE_MS -> AudioBatteryFreshness.Stale
+        nowMillis - observedAtMillis >= 120_000L -> AudioBatteryFreshness.LastKnown
+        else -> AudioBatteryFreshness.Live
+    }
+}
+
+internal const val AUDIO_BATTERY_STALE_MS = 7 * 60_000L
+
 internal data class AudioBattery(
     val left: AudioBatteryLevel? = null,
     val right: AudioBatteryLevel? = null,
     val case: AudioBatteryLevel? = null,
 ) {
-    fun merge(levels: Map<AudioPart, AudioBatteryReading?>): AudioBattery {
-        fun read(part: AudioPart, previous: AudioBatteryLevel?): AudioBatteryLevel? =
-            if (part in levels) levels[part]?.let { AudioBatteryLevel(it.percent, it.charging) }
-            else previous?.copy(stale = true)
+    fun merge(levels: Map<AudioPart, AudioBatteryReading?>, observedAtMillis: Long): AudioBattery {
+        fun read(part: AudioPart, previous: AudioBatteryLevel?): AudioBatteryLevel? = when {
+            part !in levels -> previous
+            else -> levels[part]?.let {
+                AudioBatteryLevel(it.percent, it.charging, observedAtMillis = observedAtMillis)
+            } ?: previous?.copy(stale = true)
+        }
         return AudioBattery(read(AudioPart.LEFT, left), read(AudioPart.RIGHT, right), read(AudioPart.CASE, case))
     }
 
-    fun stale(): AudioBattery = merge(emptyMap())
+    fun expire(nowMillis: Long): AudioBattery = each {
+        if (it.freshness(nowMillis) == AudioBatteryFreshness.Stale) it.copy(stale = true) else it
+    }
+
+    fun stale(): AudioBattery = each { it.copy(stale = true) }
+
+    private fun each(change: (AudioBatteryLevel) -> AudioBatteryLevel) =
+        AudioBattery(left?.let(change), right?.let(change), case?.let(change))
 }

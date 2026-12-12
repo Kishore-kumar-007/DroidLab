@@ -25,6 +25,13 @@ internal enum class AudioToggle(val wireId: Int) {
     WEAR(0x04), GAME(0x06), VOICE(0x09), DUAL(0x11), HI_RES(0x18), WIND(0x1A), SPATIAL(0x1B),
 }
 
+internal enum class AudioCodec(val wireId: Int, val displayName: String) {
+    SBC(1, "SBC"), AAC(2, "AAC"), LDAC(3, "LDAC"), APTX(4, "aptX"),
+    APTX_HD(5, "aptX HD"), APTX_ADAPTIVE(6, "aptX Adaptive"), LHDC(7, "LHDC"), LHDC_V5(8, "LHDC 5.0");
+
+    val allowsHighQuality: Boolean get() = this == LHDC_V5 || this == LHDC || this == LDAC
+}
+
 internal class AudioCapabilities(private val bits: ByteArray = byteArrayOf()) {
     val noise get() = supports(0x0404)
     val equalizer get() = supports(0x0406)
@@ -44,10 +51,12 @@ internal class AudioCapabilities(private val bits: ByteArray = byteArrayOf()) {
             0x0403 -> 7
             0x010C, 0x0404 -> 8
             0x010F, 0x0406 -> 10
+            0x0114 -> 17
             0x0205 -> 22
             0x0413 -> 27
             0x0112 -> 29
             0x0122, 0x0418 -> 34
+            0x0123 -> 37
             0x041E -> 43
             0x012A, 0x0422 -> 47
             0x012B, 0x0423 -> 49
@@ -72,6 +81,8 @@ internal sealed interface AudioUpdate {
     data class Switches(val values: Map<AudioToggle, Boolean>) : AudioUpdate
     data class WriteResult(val status: Int) : AudioUpdate
     data class Firmware(val version: String) : AudioUpdate
+    data class ReportedCodec(val codec: AudioCodec?) : AudioUpdate
+    data class OfferedCodecs(val codecs: Set<AudioCodec>) : AudioUpdate
 }
 
 internal object AudioProtocol {
@@ -104,7 +115,7 @@ internal object AudioProtocol {
 
     fun reads(seq: Int, caps: AudioCapabilities): List<AudioPacket> {
         val requested = listOf(switchRead(seq), noiseRead(seq), smartLevelRead(seq), batteryRead(seq),
-            wearingRead(seq), gestureRead(seq), firmwareRead(seq), eqRead(seq))
+            wearingRead(seq), gestureRead(seq), firmwareRead(seq), eqRead(seq), offeredCodecsRead(seq), codecRead(seq))
         return requested.filter { caps.supports(it.command) }.mapIndexed { index, packet ->
             packet.copy(sequence = nextSequence(seq, index))
         }
@@ -117,6 +128,8 @@ internal object AudioProtocol {
     fun gestureRead(seq: Int) = AudioPacket(0x0108, seq)
     fun firmwareRead(seq: Int) = AudioPacket(0x0105, seq)
     fun eqRead(seq: Int) = AudioPacket(0x010F, seq)
+    fun offeredCodecsRead(seq: Int) = AudioPacket(0x0123, seq)
+    fun codecRead(seq: Int) = AudioPacket(0x0114, seq)
     fun switchRead(seq: Int, toggle: AudioToggle? = null, caps: AudioCapabilities? = null): AudioPacket {
         val ids = if (toggle == null) statusIds else octets(5, wireId(toggle, caps))
         return AudioPacket(0x010D, seq, octets(ids.size) + ids)
@@ -184,6 +197,13 @@ internal object AudioProtocol {
             0x810C -> if (reply) noise(data, 1) else null
             0x810D -> if (reply) switches(data, 1, caps) else null
             0x810F -> if (reply) AudioUpdate.Equalizer(eqPreset(data.u8(1))) else null
+            0x8114 -> if (reply) AudioUpdate.ReportedCodec(AudioCodec.entries.firstOrNull { it.wireId == data.u8(1) }) else null
+            0x8123 -> if (reply && data.size >= 3) {
+                val mask = data.u16(1)
+                val codecs = AudioCodec.entries.filterTo(linkedSetOf()) { mask and (1 shl (it.wireId - 1)) != 0 }
+                if (AudioCodec.LHDC_V5 in codecs) codecs.remove(AudioCodec.LHDC)
+                AudioUpdate.OfferedCodecs(codecs)
+            } else null
             0x0204 -> broadcast(data)
             0x0503 -> switches(data, 0, caps)
             0x0504 -> AudioUpdate.Equalizer(eqPreset(first))

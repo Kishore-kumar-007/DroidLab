@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1-alpha (private feature branch)
+
+- Keep an explicitly started AudioScope control session in a connected-device foreground service across app and screen changes.
+- Preserve per-component battery observations and offer a short, identity-filtered case-battery scan.
+- Show the Air 7 high-quality audio preference separately from its supported and reported link codecs.
+
 ## 0.5.0-alpha (private feature branch)
 
 - Add a foreground Bluetooth Classic control session for paired realme Buds Air 7 earbuds, using the pinned QuickBuds wire protocol.

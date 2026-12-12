@@ -180,3 +180,29 @@ With both earbuds returned to the case, closing the lid interrupted Bluetooth au
 The existing FileLab Android test companion ran against the final v0.5.0-alpha app. All eight synthetic archive cases passed on the handset, including exact hashes after full and selective extraction and cleanup on collision, cancellation and malformed input.
 
 After the test companion restarted the app process, DroidLab relaunched with the paired device list and waited for an explicit Connect controls action. The new control session read Natural EQ and reported ANC. Restored Normal again and verified both current values.
+
+## 2026-12-12 · AudioScope 0.5.1-alpha
+
+The owner rejected v0.5.0 after earbuds disconnected when switching applications. Reproduced the RFCOMM teardown on the Air 7. Pressing Home closed the same manufacturer control handle; returning showed Control connection closed. Android A2DP stayed connected on AAC at 44.1 kHz / 16-bit during this idle baseline. There was no playback, so it did not reproduce or rule out the reported audible interruption.
+
+Source review traced closure to Compose `ON_STOP` and disposal calling the ViewModel's stop, cancelling the job and closing the vendor socket. Pinned QuickBuds owns its socket in an Android service. AudioScope now owns its socket and bounded reconnect loop in a non-exported `connectedDevice` foreground service. UI stop only releases local discovery resources. The service notification uses existing NotiFlow protection for ongoing foreground services.
+
+Battery timestamps are independent. Partial reports keep earlier observations, and a stale or missing case can trigger a 10-second identity-filtered scan on Android 12+ if scan consent is granted. Advanced Audio uses the verified Air 7 quality switch and separates model support from codec status. See [AudioScope](AUDIOSCOPE.md).
+
+### Build and installation
+
+The requested offline Gradle assembly, unit tests and lint succeeded with JDK 17. All 66 JVM tests passed, including the existing 57. Lint reported zero errors and 44 warnings. The additional warning is the Android 31+ `neverForLocation` manifest attribute on the Android 29 minimum build.
+
+The signed APK is `com.nammagamingtamil.droidlab`, 0.5.1-alpha (7), 25,242,081 bytes. SHA-256 `026e8cd3ffcd88a802272060b161a6bff0c3f6a531f8f4e5574120688f4bf3bc`. Package and signer matched the prior installation. The in-place update succeeded and the installed APK matched the local artifact. The three preference files and main NotiFlow database matched their pre-update checksums.
+
+### Handset
+
+The final build connected its foreground service to the Air 7 and showed 100% left, 100% right and 40% case. Android reported active A2DP playback on AAC, 44.1 kHz and 16-bit. Ten switches between DroidLab and the owner's media player retained the same open RFCOMM handle and active A2DP playback across all sampled transitions.
+During a Home-screen run, all 26 diagnostic samples over 5 minutes 8 seconds reported active A2DP playback, the foreground service and the same open RFCOMM handle. The owner confirmed playback remained audible during switching and lock/unlock. Returning from Home, opening FileLab and returning to AudioScope reused the same control connection. Disconnect controls closed that RFCOMM handle and stopped the foreground service while A2DP stayed connected and playing. Reconnect opened a new vendor handle and reported the three battery readings again.
+
+Advanced Audio showed the Air 7 model codec list and the high-quality preference as off. The device did not return a trustworthy negotiated codec to AudioScope, which showed Unknown. Android diagnostics separately verified AAC 44.1 kHz / 16-bit during playback.
+ANC, Transparency, EQ and gaming mode each changed and were restored with device readback. The owner closed the empty case with the buds outside. AudioScope retained the earlier 40% reading with its timestamp and marked it stale through a refresh. The optional case scan request used Android's normal permission flow. Android extended the existing Nearby devices grant without a separate dialog. A BLE-sourced reading and a fresh denial/recovery cycle were not confirmed. The service notification was present on the low-importance channel with ongoing and foreground-service flags.
+
+LHDC negotiation and a successful high-quality write remain to be tested on a confirmed compatible link. The A2DP stream on this handset was AAC during the media runs.
+
+With both buds inside, closing and reopening the case produced Reconnecting, Reading device settings, and Ready. All three fresh levels returned at 100%, 100% and 40%. The earbuds reported ANC after their case cycle. AudioScope restored and confirmed the original Normal mode. Natural EQ also matched the original readback.

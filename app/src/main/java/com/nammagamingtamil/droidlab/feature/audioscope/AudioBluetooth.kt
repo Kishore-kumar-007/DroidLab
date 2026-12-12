@@ -48,9 +48,8 @@ internal class AudioBluetooth(private val context: Context) {
         if (!enabled) return emptyList()
         return adapter?.bondedDevices.orEmpty().map { device ->
             val name = device.name.orEmpty()
-            val audio = profiles.values.takeIf { it.isNotEmpty() }?.any {
-                it.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED
-            }
+            val audio = profiles[BluetoothProfile.A2DP]?.getConnectionState(device)
+                ?.let { it == BluetoothProfile.STATE_CONNECTED }
             AudioDevice(device.address, name, audio, audioScopeCandidate(name, device.uuids.orEmpty().any { it.uuid in vendorServices }))
         }.sortedWith(compareByDescending<AudioDevice> { it.audioConnected == true }.thenByDescending { it.supportedCandidate }.thenBy { it.name })
     }
@@ -75,7 +74,6 @@ internal class AudioBluetooth(private val context: Context) {
         }
         listener = observer
         adapter?.getProfileProxy(context, observer, BluetoothProfile.A2DP)
-        adapter?.getProfileProxy(context, observer, BluetoothProfile.HEADSET)
     }
 
     fun closeProfiles() {

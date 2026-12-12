@@ -9,5 +9,6 @@ val audioscope = LabModule(
     category = R.string.audioscope_category,
     description = R.string.audioscope_desc,
     plannedFeatures = listOf(R.string.audioscope_first, R.string.audioscope_second),
+    availability = R.string.nf_available,
     accent = 0xFFF2CB75,
 )

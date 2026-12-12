@@ -22,10 +22,12 @@ import com.nammagamingtamil.droidlab.core.designsystem.*
 import com.nammagamingtamil.droidlab.core.model.ThemeMode
 import com.nammagamingtamil.droidlab.core.navigation.LabShell
 import com.nammagamingtamil.droidlab.feature.filelab.FileLabModel
+import com.nammagamingtamil.droidlab.feature.audioscope.AudioScopeModel
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<LabViewModel>()
     private val files by viewModels<FileLabModel>()
+    private val audio by viewModels<AudioScopeModel>()
 
     override fun onResume() {
         super.onResume()
@@ -62,7 +64,7 @@ class MainActivity : ComponentActivity() {
             }
             LabTheme(dark) {
                 if (ready != null) {
-                    LabShell(ready.choices, model::profile, model::theme, model::visibility, messages, (application as LabApplication).noti, (application as LabApplication).focus, files)
+                    LabShell(ready.choices, model::profile, model::theme, model::visibility, messages, (application as LabApplication).noti, (application as LabApplication).focus, files, audio)
                 } else {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.safeDrawingPadding(), verticalArrangement = Arrangement.Center,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha (private feature branch)
+
+- Add a foreground Bluetooth Classic control session for paired realme Buds Air 7 earbuds, using the pinned QuickBuds wire protocol.
+- Show separate left, right and case battery observations and expose confirmed noise, EQ and other supported settings.
+- Request Nearby devices only in AudioScope. Settings changes require device readback and start with an explicit owner action.
+
 ## 0.4.1-alpha (feature branch)
 
 - Add libarchive 3.8.11 readers for single-volume RAR4/RAR5, TAR and TAR.GZ. Retain stored/deflated ZIP reading and ZIP creation.

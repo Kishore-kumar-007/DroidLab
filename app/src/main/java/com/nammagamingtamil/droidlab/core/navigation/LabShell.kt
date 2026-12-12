@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.feature.audioscope.AudioScopeModel
+import com.nammagamingtamil.droidlab.feature.audioscope.AudioScopeScreen
+import com.nammagamingtamil.droidlab.feature.audioscope.audioscope
 import com.nammagamingtamil.droidlab.feature.focusos.*
 import com.nammagamingtamil.droidlab.feature.filelab.FileLabModel
 import com.nammagamingtamil.droidlab.feature.filelab.FileLabScreen
@@ -37,6 +40,7 @@ private enum class Tab(val title: Int, val icon: ImageVector) {
 internal fun LabShell(
     choices: Choices, profile: (Profile) -> Unit, theme: (ThemeMode) -> Unit,
     visibility: (String, Boolean) -> Unit, messages: SnackbarHostState, noti: NotiAccess, focus: FocusStore, files: FileLabModel,
+    audio: AudioScopeModel,
 ) {
     var route by rememberSaveable { mutableStateOf(Tab.Home.name) }
     val module = modules.find { it.route == route }
@@ -70,6 +74,7 @@ internal fun LabShell(
                     module == notiflow -> NotiScreen(noti) { route = Tab.Home.name }
                     module == focusos -> FocusScreen(focus, choices.profile)
                     module == filelab -> FileLabScreen(files)
+                    module == audioscope -> AudioScopeScreen(audio)
                     module != null -> ModuleDetails(module)
                     route == Tab.Settings.name -> Settings(choices, theme, visibility)
                     route == Tab.Automation.name -> Automation(choices.profile, profile)

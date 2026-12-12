@@ -20,9 +20,9 @@ android {
         }
         minSdk = 29
         targetSdk = 34
-        versionCode = 5
+        versionCode = 6
         testInstrumentationRunner = "com.nammagamingtamil.droidlab.feature.filelab.ArchiveVerification"
-        versionName = "0.4.1-alpha"
+        versionName = "0.5.0-alpha"
     }
     buildFeatures {
         compose = true

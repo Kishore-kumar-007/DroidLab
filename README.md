@@ -2,7 +2,7 @@
 
 **A local-first Android control center for notifications, focus and device tools.**
 
-DroidLab brings opt-in tools into one dashboard. The v0.4.1-alpha development build includes the app foundation, NotiFlow, FocusOS and FileLab. It targets personal testing on Android 10 and later.
+DroidLab brings opt-in tools into one dashboard. The private v0.5.0-alpha development build includes Foundation, NotiFlow, FocusOS, FileLab and AudioScope. It targets personal testing on Android 10 and later.
 
 ## Project objectives
 
@@ -21,7 +21,7 @@ DroidLab brings opt-in tools into one dashboard. The v0.4.1-alpha development bu
 | FileLab | Implemented | Scoped explorer, ZIP creation, archive browsing and extraction, APK inspection and export, and SHA-256 |
 | SystemLab | Planned | Device information and local diagnostics |
 | ArchLink | Planned | Android and Linux integration research |
-| AudioScope | Planned | Controls for verified compatible audio devices |
+| AudioScope | Private alpha | Paired realme Buds Air 7 battery, noise mode, EQ and supported device controls |
 | DroidEngine | Partial | Focus sessions can supply a temporary profile for NotiFlow rules. Broader automation is planned. |
 
 **NotiFlow** can capture notifications after the user grants Android notification access and enables capture. The inbox supports search, filters and history actions. Rules can categorize, prioritize, allow, dismiss or snooze future notifications. Automatic shade actions start off. Rule simulation evaluates stored history without changing the notification shade. See the [NotiFlow guide](docs/NOTIFLOW.md).
@@ -29,6 +29,8 @@ DroidLab brings opt-in tools into one dashboard. The v0.4.1-alpha development bu
 **FocusOS** supports timed and Pomodoro sessions, pause and resume, daily goals and local history. With Usage Access it can show observed app activity and evaluate daily limits on refresh. Focus sessions can temporarily select a profile for NotiFlow and use a session-owned DND rule with policy access. See the [FocusOS guide](docs/FOCUSOS.md).
 
 **FileLab** works with folders and files selected in Android’s system picker. Open an archive directly in Explorer to browse its folders or extract selected files. The readers cover standard ZIP, single-volume RAR4 and RAR5, TAR and TAR.GZ. FileLab can also create ZIPs, inspect APKs, export accessible installed APKs and compare SHA-256 hashes. See the [FileLab guide](docs/FILELAB.md).
+
+**AudioScope** opens a separate Bluetooth Classic control connection to paired realme Buds Air 7 earbuds. It shows observed battery and settings, and exposes controls that the earbuds report. Pair through Android and close any competing QuickBuds session before connecting. [AudioScope guide](docs/AUDIOSCOPE.md)
 
 ## Privacy and permissions
 
@@ -41,12 +43,13 @@ DroidLab works offline. The app has no Internet permission, accounts, ads or tel
 | Do Not Disturb access | Apply and remove FocusOS’s session-owned DND rule |
 | Notifications on Android 13+ | Show optional focus completion alerts |
 | Boot completed | Reconcile a persisted focus session after a restart |
+| Nearby devices on Android 12+ | List paired devices and communicate with the AudioScope control socket |
 | Android file and folder picker | Grant access to individual FileLab files and folders |
 | Launcher package visibility | List visible launchable apps for APK Lens |
 
 ## Compatibility and architecture
 
-Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version code 5 on the FileLab feature branch.
+Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version code 6 on the AudioScope feature branch.
 
 One Android app module uses Kotlin, Jetpack Compose and Material 3. Feature packages share a Compose shell and manually wired state. Kotlin coroutines and Flow connect UI and storage. Preferences DataStore holds settings and focus sessions, and Room stores NotiFlow history and rules with versioned schemas. See the [architecture guide](docs/ARCHITECTURE.md).
 
@@ -74,11 +77,13 @@ The local APK is `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `g
 
 ## Install or update
 
-For the v0.3 checkpoint, download the APK and checksum from the GitHub pre-release. Build v0.4.1 locally from the feature branch. Verify the download with `sha256sum -c DroidLab-v0.3.0-alpha-debug.apk.sha256` from the download directory. The APK is a **debug-signed development build for personal testing**.
+For the v0.3 checkpoint, download the APK and checksum from the GitHub pre-release. Build v0.5.0 locally from the private AudioScope feature branch. Verify the download with `sha256sum -c DroidLab-v0.3.0-alpha-debug.apk.sha256` from the download directory. The APK is a **debug-signed development build for personal testing**.
 
-For the locally built v0.4.1 APK, run `adb install -r app/build/outputs/apk/debug/app-debug.apk` with an authorized USB debugging device connected. For the v0.3 checkpoint, substitute the downloaded APK path. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a compatible signing certificate. A locally built APK may use a different debug certificate.
+For the locally built v0.5.0 APK, run `adb install -r app/build/outputs/apk/debug/app-debug.apk` with an authorized USB debugging device connected. For the v0.3 checkpoint, substitute the downloaded APK path. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a compatible signing certificate. A locally built APK may use a different debug certificate.
 
 ## Testing and known limitations
+
+The v0.5.0 private build passed 57 unit tests and debug assembly. Lint reported zero errors and 43 warnings. [Build and handset results](docs/PROGRESS.md)
 
 The v0.4.1 debug build passed 38 unit tests and assembled with zero lint errors and 43 warnings. Eight instrumentation cases passed on the owner’s handset, including full and selected extraction against reference hashes for RAR4, RAR5, ZIP, TAR and TAR.GZ. The debug APK is 26,163,528 bytes, an increase of 1,682,243 bytes from v0.4.0. Consult the [FileLab compatibility matrix](docs/FILELAB.md#archive-compatibility) and the [progress log](docs/PROGRESS.md) for actual coverage.
 
@@ -88,8 +93,8 @@ The v0.4.1 debug build passed 38 unit tests and assembled with zero lint errors 
 
 ## Roadmap and development
 
-`main` holds the verified checkpoint. New work uses feature branches based on `develop`. FileLab is implemented on the v0.4 feature branch. SystemLab remains planned. UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
+`main` holds the published v0.3 checkpoint. The private AudioScope branch starts from FileLab v0.4.1 commit `f75807a`. SystemLab remains planned. UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
 
 ## License status
 
-DroidLab does not yet have a project-wide license. Access to this repository does not grant redistribution rights. Dependencies and the Gradle wrapper retain their upstream licenses. See the [third-party license inventory](docs/THIRD_PARTY.md) and the [Gradle wrapper notice](gradle/wrapper/NOTICE).
+DroidLab does not yet have a project-wide license. The private AudioScope branch adapts GPL-3.0-or-later QuickBuds code. Combined source and APK distribution are pending an owner licensing decision. Dependencies and the Gradle wrapper retain their upstream licenses. See the [third-party license inventory](docs/THIRD_PARTY.md) and the [Gradle wrapper notice](gradle/wrapper/NOTICE).

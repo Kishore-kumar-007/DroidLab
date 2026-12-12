@@ -1,0 +1,269 @@
+package com.nammagamingtamil.droidlab.feature.audioscope
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nammagamingtamil.droidlab.R
+
+@Composable
+internal fun AudioScopeScreen(model: AudioScopeModel) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val owner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    var denied by rememberSaveable { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        denied = !granted
+        model.refreshDevices()
+    }
+    DisposableEffect(owner, model) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> model.start()
+                Lifecycle.Event.ON_STOP -> model.stop()
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            model.stop()
+        }
+    }
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < .4f
+    MaterialTheme(colorScheme = scheme.copy(primary = if (dark) Color(audioscope.accent) else Color(0xFF705400),
+        onPrimary = if (dark) Color(0xFF302300) else Color.White)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.audioscope), style = MaterialTheme.typography.headlineMedium)
+            if (state.permissionNeeded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Text(stringResource(R.string.as_permission))
+                Button({ permission.launch(Manifest.permission.BLUETOOTH_CONNECT) }) {
+                    Text(stringResource(R.string.as_allow))
+                }
+                if (denied) SettingsLink(R.string.as_app_settings, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null)))
+            } else {
+                if (!state.bluetoothEnabled) {
+                    Text(stringResource(R.string.as_bluetooth_off))
+                    SettingsLink(R.string.as_bluetooth_settings, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                }
+                val selected = state.selected
+                if (selected != null) {
+                    Text(selected.name, style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(statusText(state.status)))
+                    AudioBatteryCard(state.battery)
+                    if (state.status == AudioLink.Ready) {
+                        OutlinedButton(model::refresh, enabled = state.busy == null) { Text(stringResource(R.string.as_refresh)) }
+                        AudioSettings(state, model::set)
+                    }
+                    if (state.status in setOf(AudioLink.Connecting, AudioLink.Syncing, AudioLink.Ready, AudioLink.Reconnecting))
+                        TextButton(model::disconnect) { Text(stringResource(R.string.as_disconnect)) }
+                }
+                state.error?.takeUnless { it == AudioError.BluetoothOff }?.let {
+                    Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error)
+                }
+                Text(stringResource(R.string.as_devices), style = MaterialTheme.typography.titleLarge)
+                if (state.devices.isEmpty() && state.bluetoothEnabled) {
+                    Text(stringResource(R.string.as_no_devices))
+                    SettingsLink(R.string.as_bluetooth_settings, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                }
+                for (device in state.devices) {
+                    OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(device.name, style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(when (device.audioConnected) {
+                                true -> R.string.as_connected_audio
+                                false -> R.string.as_disconnected_audio
+                                null -> R.string.as_unknown_audio
+                            }))
+                            if (device.supportedCandidate) {
+                                if (state.status !in setOf(AudioLink.Ready, AudioLink.Connecting, AudioLink.Syncing, AudioLink.Reconnecting))
+                                    Button({ model.connect(device) }, enabled = state.bluetoothEnabled) {
+                                        Text(stringResource(R.string.as_connect))
+                                    }
+                            } else Text(stringResource(R.string.as_generic))
+                        }
+                    }
+                }
+                TextButton(model::refreshDevices) { Text(stringResource(R.string.as_refresh_devices)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsLink(label: Int, intent: Intent) {
+    val context = LocalContext.current
+    var available by remember { mutableStateOf(true) }
+    if (available) TextButton({
+        try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { available = false }
+    }) { Text(stringResource(label)) }
+}
+
+private fun statusText(status: AudioLink): Int = when (status) {
+    AudioLink.Idle -> R.string.as_idle
+    AudioLink.Connecting -> R.string.as_connecting
+    AudioLink.Syncing -> R.string.as_syncing
+    AudioLink.Ready -> R.string.as_ready
+    AudioLink.Reconnecting -> R.string.as_reconnecting
+    AudioLink.Disconnected -> R.string.as_disconnected
+    AudioLink.Unsupported -> R.string.as_unsupported
+    AudioLink.Error -> R.string.as_error
+}
+
+private fun errorText(error: AudioError): Int = when (error) {
+    AudioError.Connection -> R.string.as_err_connection
+    AudioError.Timeout -> R.string.as_err_timeout
+    AudioError.Rejected -> R.string.as_err_rejected
+    AudioError.Unconfirmed -> R.string.as_err_unconfirmed
+    AudioError.Permission -> R.string.as_err_permission
+    AudioError.BluetoothOff -> R.string.as_bluetooth_off
+}
+
+@Composable
+private fun AudioBatteryCard(battery: AudioBattery) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.as_battery), style = MaterialTheme.typography.titleMedium)
+            BatteryRow(R.string.as_left, battery.left)
+            BatteryRow(R.string.as_right, battery.right)
+            BatteryRow(R.string.as_case, battery.case)
+        }
+    }
+}
+
+@Composable
+private fun BatteryRow(label: Int, level: AudioBatteryLevel?) {
+    val value = if (level == null) stringResource(R.string.as_unknown) else {
+        val percent = stringResource(R.string.as_percentage, level.percent)
+        val charging = if (level.charging) stringResource(R.string.as_charging, percent) else percent
+        if (level.stale) stringResource(R.string.as_stale, charging) else charging
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(label), Modifier.weight(1f))
+        Text(value)
+    }
+}
+
+@Composable
+private fun AudioSettings(state: AudioScopeState, change: (AudioControl, Int) -> Unit) {
+    val settings = state.settings
+    val enabled = state.busy == null
+    var advanced by rememberSaveable(state.selected?.id) { mutableStateOf(false) }
+    if (!enabled) Text(stringResource(R.string.as_updating))
+    settings[AudioControl.Noise]?.let { current ->
+        ModeSelector(R.string.as_noise, current, listOf(R.string.as_noise_normal,
+            R.string.as_noise_transparency, R.string.as_noise_anc), enabled) { change(AudioControl.Noise, it) }
+    }
+    if (settings[AudioControl.Noise] == 2) settings[AudioControl.AncStrength]?.let { current ->
+        ModeSelector(R.string.as_strength, current, listOf(R.string.as_light, R.string.as_medium,
+            R.string.as_deep, R.string.as_adaptive), enabled) { change(AudioControl.AncStrength, it) }
+    }
+    settings[AudioControl.Equalizer]?.let { current ->
+        ModeSelector(R.string.as_equalizer, current, listOf(R.string.as_natural, R.string.as_bass_boost,
+            R.string.as_clear_vocals, R.string.as_clear_bass), enabled) { change(AudioControl.Equalizer, it) }
+    }
+    for ((control, label) in listOf(AudioControl.Gaming to R.string.as_gaming,
+        AudioControl.Spatial to R.string.as_spatial, AudioControl.Dual to R.string.as_dual,
+        AudioControl.Voice to R.string.as_voice)) {
+        settings[control]?.let { ToggleSetting(label, it, enabled) { value -> change(control, value) } }
+    }
+    TextButton({ advanced = !advanced }) {
+        Text(stringResource(if (advanced) R.string.as_hide_advanced else R.string.as_show_advanced))
+    }
+    if (advanced) {
+        Text(stringResource(R.string.as_model_air7))
+        state.firmware?.let { Text(stringResource(R.string.as_firmware, it)) }
+        settings[AudioControl.Wear]?.let { ToggleSetting(R.string.as_wear, it, enabled) { v -> change(AudioControl.Wear, v) } }
+        settings[AudioControl.Wind]?.let { ToggleSetting(R.string.as_wind, it, enabled) { v -> change(AudioControl.Wind, v) } }
+        for ((control, label) in listOf(AudioControl.LeftDouble to R.string.as_left_double,
+            AudioControl.RightDouble to R.string.as_right_double, AudioControl.LeftTriple to R.string.as_left_triple,
+            AudioControl.RightTriple to R.string.as_right_triple)) {
+            val index = settings[control] ?: continue
+            val choices = control.tapGesture?.choices ?: continue
+            if (index in choices.indices) {
+                GestureSelector(label, index, choices, enabled) { change(control, it) }
+            }
+        }
+    }
+}
+
+private fun actionText(action: AudioGestureAction): Int = when (action) {
+    AudioGestureAction.NONE -> R.string.as_tap_none
+    AudioGestureAction.PLAY_PAUSE -> R.string.as_tap_play_pause
+    AudioGestureAction.PREVIOUS_TRACK -> R.string.as_tap_previous
+    AudioGestureAction.NEXT_TRACK -> R.string.as_tap_next
+    AudioGestureAction.VOLUME_UP -> R.string.as_tap_up
+    AudioGestureAction.VOLUME_DOWN -> R.string.as_tap_down
+    AudioGestureAction.GAME_MODE -> R.string.as_gaming
+}
+
+@Composable
+private fun GestureSelector(label: Int, index: Int, choices: List<AudioGestureAction>, enabled: Boolean,
+    onChange: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton({ expanded = true }, enabled = enabled) {
+            Text(stringResource(R.string.as_tap_action, stringResource(label), stringResource(actionText(choices[index]))))
+        }
+        DropdownMenu(expanded && enabled, onDismissRequest = { expanded = false }) {
+            choices.forEachIndexed { i, action ->
+                DropdownMenuItem(text = { Text(stringResource(actionText(action))) }, onClick = {
+                    expanded = false
+                    if (i != index) onChange(i)
+                })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ModeSelector(label: Int, current: Int, options: List<Int>, enabled: Boolean, change: (Int) -> Unit) {
+    if (current !in options.indices) return
+    Column {
+        Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEachIndexed { index, name ->
+                FilterChip(selected = index == current, onClick = { if (index != current) change(index) },
+                    label = { Text(stringResource(name)) }, enabled = enabled)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleSetting(label: Int, current: Int, enabled: Boolean, change: (Int) -> Unit) {
+    if (current !in 0..1) return
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(current == 1, enabled = enabled,
+        role = Role.Switch, onValueChange = { change(if (it) 1 else 0) }),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(label), Modifier.weight(1f))
+        Switch(checked = current == 1, onCheckedChange = null, enabled = enabled)
+    }
+}

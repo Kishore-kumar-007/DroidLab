@@ -149,3 +149,34 @@ Explorer now opens archives and APKs directly. FileLab can browse directories, e
 - Explorer Open and Android Share delivered the synthetic `fixture-abc.txt` to the test companion. A separate application UID read the full file for both VIEW and SEND and returned its expected SHA-256 `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`.
 - Cancelled an Explorer copy of a 384 MiB synthetic file after detecting 8,519,680 bytes in the partial destination. Explorer reported cancellation. The partial file was removed, the original SHA-256 matched its pre-copy hash, and the existing directory entries were unchanged.
 - FileLab's Forget access action removed the persisted read/write grant for the synthetic folder, and Explorer removed the location from its list. After the owner reauthorized the same folder in Android's picker, the persisted read/write grant returned and Explorer reopened the synthetic fixture.
+
+## 2026-12-12 · AudioScope 0.5.0-alpha
+
+Created `feature/audioscope` from the verified FileLab commit `f75807a`. The checkpoint and the untracked local session note were preserved. Selected QuickBuds v6.5.1, commit `3f8e25c1fc953fd3683fa88a00d6a5ba7d28bf08`, for the Air 7 adaptation. Added its license and attribution to the private build. See [AudioScope](AUDIOSCOPE.md) and [third-party licensing](THIRD_PARTY.md).
+
+AudioScope uses a foreground-only Bluetooth Classic RFCOMM session for the paired Air 7. Android Bluetooth audio and AudioScope's control link are displayed separately. AudioScope verifies the product identifier and capability bitmap, then reads device state. Setting requests require an explicit user action and are checked against device responses. Bluetooth permission is obtained via Android's Nearby devices prompt. Automatic FocusOS/profile writes are deferred.
+
+### In-place update and consent
+
+The first code-6 debug build installed over v0.4.1-alpha using `adb install -r`. The package and signing certificate matched, and the installed APK hash matched the local candidate. Foundation, FocusOS and NotiFlow preference file hashes and the main NotiFlow database hash were identical immediately before and after this install. The Android Nearby devices denial test returned to AudioScope's permission explanation. The app offered the normal Android permission prompt again.
+
+### Build and automated verification
+
+`./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --offline --console=plain` passed with JDK 17. All 57 JVM tests passed, including the 38 FileLab checkpoint tests and 19 AudioScope cases. Lint reported zero errors and 43 warnings. Verified the six existing archive references again and passed all 21 FileLab host JNI checks. The staged milestone leaves FileLab source, Room schemas, instrumentation and native dependencies byte-for-byte at the FileLab checkpoint.
+
+The debug APK is `com.nammagamingtamil.droidlab`, version 0.5.0-alpha (6), min API 29 and target API 34. It is 25,682,737 bytes with SHA-256 `85aa0cb98c1adcf9bd3d90aaa213bfbf3cea217e15f40b33fdcfa2342d02ea70`. The manifest adds the scoped legacy Bluetooth and Android 12+ Bluetooth Connect permissions. The package includes the pinned upstream GPL and attribution assets.
+
+
+The final APK also installed in place with matching package, signing certificate and artifact hash. All three preferences and the main NotiFlow database matched their checksums across that install. The handset relaunched to the Android Nearby devices prompt. The device-control tests require the owner to grant access in the prompt before a control link can be opened.
+
+### Physical realme Buds Air 7
+
+The owner granted Nearby devices through the Android dialog after the denial test. The final app detected the paired Air 7 and displayed Android audio as connected. Its separate RFCOMM device-control session reached Ready. Observed battery with the case lid open was 100% left, 100% right and 40% case.
+
+Noise control changed from Normal to Noise cancellation, and the earbuds confirmed the change. Restored Normal and verified the restore. EQ changed from Natural to Clear bass, then back to Natural. Both EQ values were confirmed by device readback.
+Gaming mode readback changed from off to on, then confirmed the restore to off. The first automation attempt did not confirm a change. The retry and restore were verified with the switch in view.
+With both earbuds returned to the case, closing the lid interrupted Bluetooth audio and the control session. After the owner reopened the case, AudioScope transitioned from Reconnecting to Reading device settings to Ready without a manual reconnect.
+
+The existing FileLab Android test companion ran against the final v0.5.0-alpha app. All eight synthetic archive cases passed on the handset, including exact hashes after full and selective extraction and cleanup on collision, cancellation and malformed input.
+
+After the test companion restarted the app process, DroidLab relaunched with the paired device list and waited for an explicit Connect controls action. The new control session read Natural EQ and reported ANC. Restored Normal again and verified both current values.

@@ -1,0 +1,15 @@
+QuickBuds protocol and realme Buds Air 7 model data
+
+Copyright (C) 2026 spizganed and QuickBuds contributors.
+Licensed under the GNU General Public License, version 3 or later.
+See quickbuds-gpl-3.0.txt for the license text.
+
+Upstream source
+https://github.com/spizganed/QuickBuds/tree/3f8e25c1fc953fd3683fa88a00d6a5ba7d28bf08
+Release v6.5.1, commit 3f8e25c1fc953fd3683fa88a00d6a5ba7d28bf08.
+
+DroidLab adapts the OPPO/realme protocol and Air 7 capability data for its
+AudioScope feature, with a local Kotlin and Android Bluetooth integration.
+
+QuickBuds credits OppoPodsManager, Pods-Protocol-Reverse-Engineering and
+OppoPods for earlier protocol research.

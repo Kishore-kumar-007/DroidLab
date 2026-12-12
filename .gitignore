@@ -30,3 +30,7 @@ captures/
 *.log
 logcat*.txt
 uiautomator*.xml
+
+# Android external native build output
+.cxx/
+.externalNativeBuild/

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1-alpha (feature branch)
+
+- Add libarchive 3.8.11 readers for single-volume RAR4/RAR5, TAR and TAR.GZ. Retain stored/deflated ZIP reading and ZIP creation.
+- Browse archive directories, select individual files, test readability and open eligible entries with temporary read access. Explorer opens archives and APK Lens directly and offers extraction here, into a named folder or to a chosen destination.
+- Validate declared entries before extraction, check streamed sizes, keep existing files on collisions and roll back documents created by a failed extraction where the provider allows it. Add an opt-in larger archive budget and reserve local cache space.
+- Add synthetic archive fixtures and expected member hashes. See the [format matrix](docs/FILELAB.md#archive-compatibility) and [verification log](docs/PROGRESS.md).
+
 ## 0.4.0-alpha
 
 - Add FileLab Explorer with authorized folders, file actions, multi-selection and collision-safe copies.

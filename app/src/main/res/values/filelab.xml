@@ -4,7 +4,7 @@
     <string name="fl_apk">APK Lens</string>
     <string name="fl_integrity">Integrity</string>
     <string name="fl_cancelling">Cancelling…</string>
-    <string name="fl_processing">Working · %1$s processed</string>
+    <string name="fl_processing">%1$s · %2$s processed</string>
     <string name="fl_cancel">Cancel</string>
     <string name="fl_filelab_home">FileLab tools</string>
     <string name="fl_search">Search</string>
@@ -50,20 +50,20 @@
     <string name="fl_invalid_name">Use a valid name without path separators or control characters.</string>
     <string name="fl_duplicate">That name already exists or the storage provider changed it. Choose a different name.</string>
     <string name="fl_io_error">The operation could not finish. Check access, provider capabilities and available storage. Refresh to see any completed changes.</string>
-    <string name="fl_bad_archive">This ZIP could not be read. It may be damaged, encrypted, unsupported or contain unsafe entry paths.</string>
+    <string name="fl_bad_archive">The archive is damaged or contains unsafe entries. Check the file and try again.</string>
     <string name="fl_limit">The file or operation exceeds FileLab’s size, depth or entry limit.</string>
     <string name="fl_partial">The provider could not remove an incomplete output. Check the destination before using the result.</string>
     <string name="fl_move_unsupported">The provider cannot move these items to this folder. Copy them instead, then check the copies before deleting originals.</string>
     <string name="fl_access_lost">Android denied access. Reopen the system picker to grant access again.</string>
-    <string name="fl_zip_intro">Create or open a standard ZIP. Extraction creates a new folder in the destination you choose.</string>
-    <string name="fl_open_zip">Open ZIP</string>
+
+
     <string name="fl_share_zip">Share created ZIP</string>
     <string name="fl_entries">Entries: %1$d</string>
     <string name="fl_extract_selected">Extract selected</string>
     <string name="fl_extract_all">Extract all</string>
     <string name="fl_all_entries">Use all entries</string>
     <string name="fl_select_entries">Select files</string>
-    <string name="fl_select_entries_hint">Select individual files. Parent folders are created automatically.</string>
+
     <string name="fl_hash_context">A matching SHA-256 shows that contents are equal or match a trusted reference. It cannot tell you whether a file is safe.</string>
     <string name="fl_first_file">First file</string>
     <string name="fl_second_file">Second file</string>
@@ -117,4 +117,29 @@
     <string name="fl_receivers">Receiver</string>
     <string name="fl_destination">Choose destination</string>
     <string name="fl_other_folder">Choose another folder</string>
+    <string name="fl_working">Working</string>
+    <string name="fl_extracting">Extracting archive</string>
+    <string name="fl_read_archive">Reading archive</string>
+    <string name="fl_testing">Checking archive contents</string>
+    <string name="fl_preparing_preview">Preparing file</string>
+    <string name="fl_inspecting_apk">Reading APK</string>
+    <string name="fl_archive_intro">Browse archive contents, extract files or create a ZIP.</string>
+    <string name="fl_open_archive">Open archive</string>
+    <string name="fl_view_archive">View archive</string>
+    <string name="fl_extract_here">Extract here</string>
+    <string name="fl_extract_named">Extract to named folder</string>
+    <string name="fl_extract_to">Extract to selected destination</string>
+    <string name="fl_test_archive">Test archive</string>
+    <string name="fl_inspect_apk">Inspect APK</string>
+    <string name="fl_preview">Open file</string>
+    <string name="fl_return_explorer">Back to Explorer</string>
+    <string name="fl_parent_folder">Parent folder</string>
+    <string name="fl_empty_archive_folder">This folder is empty.</string>
+    <string name="fl_integrity_passed">All archive entries were read successfully.</string>
+    <string name="fl_large_limits">Allow larger archives</string>
+    <string name="fl_standard_limits">Restore standard limits</string>
+    <string name="fl_large_confirm">For this visit to FileLab, allow up to 2 GiB of archive input and 4 GiB of expanded data per operation. Check that your destination has enough free space. Standard limits are 512 MiB of input and 1 GiB expanded.</string>
+    <string name="fl_unsupported_archive">This archive format or variant is unsupported. Check the compression method, encryption and whether the archive needs additional volumes.</string>
+    <string name="fl_archive_size">Archive · %1$s</string>
+    <string name="fl_apk_size">APK · %1$s</string>
 </resources>

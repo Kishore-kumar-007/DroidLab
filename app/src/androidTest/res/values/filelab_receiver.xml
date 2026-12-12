@@ -1,0 +1,6 @@
+<resources>
+    <string name="fixture_receiver_label">DroidLab fixture receiver</string>
+    <string name="fixture_receiver_wait">Reading the synthetic text fixture…</string>
+    <string name="fixture_receiver_success">PASS %1$s · separate app UID\nSHA-256 %2$s</string>
+    <string name="fixture_receiver_failed">Fixture verification failed. Open or share fixture-abc.txt from the authorized synthetic folder.</string>
+</resources>

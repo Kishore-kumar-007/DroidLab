@@ -6,12 +6,23 @@ plugins {
 android {
     namespace = "com.nammagamingtamil.droidlab"
     compileSdk = 34
+    ndkVersion = "27.1.12297006"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.30.5"
+        }
+    }
     defaultConfig {
         applicationId = "com.nammagamingtamil.droidlab"
+        externalNativeBuild {
+            cmake { targets += "filelabarchive" }
+        }
         minSdk = 29
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.0-alpha"
+        versionCode = 5
+        testInstrumentationRunner = "com.nammagamingtamil.droidlab.feature.filelab.ArchiveVerification"
+        versionName = "0.4.1-alpha"
     }
     buildFeatures {
         compose = true

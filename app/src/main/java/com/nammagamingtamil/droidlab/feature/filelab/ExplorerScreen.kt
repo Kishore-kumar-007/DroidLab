@@ -37,7 +37,9 @@ private enum class Transfer { Copy, Move, Zip }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ExplorerScreen(model: FileLabModel, busy: Boolean, back: () -> Unit) {
+internal fun ExplorerScreen(
+    model: FileLabModel, busy: Boolean, back: () -> Unit, viewArchive: () -> Unit, viewApk: () -> Unit,
+) {
     val state = model.explorer
     val docs = model.documents
     val context = LocalContext.current
@@ -109,6 +111,31 @@ internal fun ExplorerScreen(model: FileLabModel, busy: Boolean, back: () -> Unit
         transfer = null
     }
 
+    var namedExtraction by rememberSaveable { mutableStateOf(false) }
+    fun extract(archive: Doc, target: () -> Doc, name: String? = null, here: Boolean = false) {
+        val parent = current ?: return
+        val trail = state.trail
+        val large = model.archives.large
+        model.run({ p ->
+            docs.extract(archive.uri, target(), null, p, folderName = name, here = here, large = large)
+            docs.children(parent)
+        }, success = R.string.fl_done, operation = R.string.fl_extracting,
+            result = { refreshAfter(trail, it) })
+    }
+
+    val extractDestination = destinationPicker(model) { uri ->
+        state.detail?.let { archive -> extract(archive, { docs.root(uri) }) }
+    }
+
+    val extractionSource = state.detail
+    if (namedExtraction && extractionSource != null && current != null) {
+        val stem = extractionSource.name.substringBeforeLast('.').takeIf(::validName) ?: "Archive"
+        NameDialog(R.string.fl_extract_named, stem, { namedExtraction = false }) { name ->
+            namedExtraction = false
+            extract(extractionSource, { current }, name = name)
+        }
+    }
+
     fun up() {
         if (state.detail != null) state.detail = null
         else if (current != null) show(state.trail.dropLast(1))
@@ -151,6 +178,25 @@ internal fun ExplorerScreen(model: FileLabModel, busy: Boolean, back: () -> Unit
                     Text(stringResource(R.string.fl_modified, date))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!detail.directory && !detail.supports(Document.FLAG_VIRTUAL_DOCUMENT)) {
+                            if (archiveCandidate(detail)) {
+                                FileAction(R.string.fl_view_archive, !busy) { model.browse(detail.uri, detail.name, viewArchive) }
+                                FileAction(R.string.fl_extract_here, !busy && current.supports(Document.FLAG_DIR_SUPPORTS_CREATE)) {
+                                    extract(detail, { current }, here = true)
+                                }
+                                FileAction(R.string.fl_extract_named, !busy && current.supports(Document.FLAG_DIR_SUPPORTS_CREATE)) {
+                                    namedExtraction = true
+                                }
+                                FileAction(R.string.fl_extract_to, !busy, extractDestination)
+                                ArchiveLimitsButton(model.archives, busy)
+                            } else if (apkCandidate(detail)) {
+                                FileAction(R.string.fl_inspect_apk, !busy) {
+                                    model.run({ p -> model.apk.inspect(detail.uri, p) }, ioError = R.string.fl_bad_apk,
+                                        operation = R.string.fl_inspecting_apk, result = {
+                                            model.apkState.inspected = it
+                                            viewApk()
+                                        })
+                                }
+                            }
                             FileAction(R.string.fl_open, !busy) { shareDocuments(context, model, listOf(detail), open = true) }
                             FileAction(R.string.fl_share, !busy) { shareDocuments(context, model, listOf(detail)) }
                         }
@@ -198,7 +244,12 @@ internal fun ExplorerScreen(model: FileLabModel, busy: Boolean, back: () -> Unit
                         TextButton(onClick = {
                             if (doc.directory) show(state.trail + doc) else state.detail = doc
                         }, enabled = !busy) { Text(doc.name) }
-                    }, supportingContent = { Text(if (doc.directory) stringResource(R.string.fl_folder) else bytesLabel(doc.size)) },
+                    }, supportingContent = { Text(when {
+                        doc.directory -> stringResource(R.string.fl_folder)
+                        archiveCandidate(doc) -> stringResource(R.string.fl_archive_size, bytesLabel(doc.size))
+                        apkCandidate(doc) -> stringResource(R.string.fl_apk_size, bytesLabel(doc.size))
+                        else -> bytesLabel(doc.size)
+                    }) },
                         leadingContent = {
                             Box(Modifier.size(48.dp).semantics { contentDescription = selectLabel }.toggleable(checked, enabled = !busy, role = Role.Checkbox,
                                 onValueChange = { state.selected = if (it) state.selected + doc.uri else state.selected - doc.uri })) {
@@ -241,4 +292,17 @@ internal fun ExplorerScreen(model: FileLabModel, busy: Boolean, back: () -> Unit
                 result = { state.locations = it })
         }
     }
+}
+
+private fun apkCandidate(doc: Doc): Boolean =
+    doc.name.endsWith(".apk", true) || doc.mime == ApkLens.APK_MIME
+
+// This identifies likely actions. The archive reader checks the actual file format.
+private fun archiveCandidate(doc: Doc): Boolean {
+    if (apkCandidate(doc) || doc.directory) return false
+    val name = nameKey(doc.name)
+    return listOf(".zip", ".rar", ".tar", ".tar.gz", ".tgz").any(name::endsWith) ||
+        doc.mime in setOf("application/zip", "application/x-zip-compressed", "application/vnd.rar",
+            "application/x-rar-compressed", "application/x-rar", "application/x-tar",
+            "application/x-compressed-tar")
 }

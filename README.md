@@ -2,7 +2,7 @@
 
 **A local-first Android control center for notifications, focus and device tools.**
 
-DroidLab brings opt-in tools into one dashboard. The v0.4.0-alpha development build includes the app foundation, NotiFlow, FocusOS and FileLab. It targets personal testing on Android 10 and later.
+DroidLab brings opt-in tools into one dashboard. The v0.4.1-alpha development build includes the app foundation, NotiFlow, FocusOS and FileLab. It targets personal testing on Android 10 and later.
 
 ## Project objectives
 
@@ -18,7 +18,7 @@ DroidLab brings opt-in tools into one dashboard. The v0.4.0-alpha development bu
 | Foundation | Implemented | Dashboard, navigation, profile selection, theme and shortcut settings |
 | NotiFlow | Implemented | Searchable notification history, rules, simulation, insights and suggestions |
 | FocusOS | Implemented | Focus and Pomodoro sessions, history, observed usage, app limits and optional DND |
-| FileLab | Implemented | Scoped explorer, ZIP tools, APK inspection and export, and SHA-256 |
+| FileLab | Implemented | Scoped explorer, ZIP creation, archive browsing and extraction, APK inspection and export, and SHA-256 |
 | SystemLab | Planned | Device information and local diagnostics |
 | ArchLink | Planned | Android and Linux integration research |
 | AudioScope | Planned | Controls for verified compatible audio devices |
@@ -28,7 +28,7 @@ DroidLab brings opt-in tools into one dashboard. The v0.4.0-alpha development bu
 
 **FocusOS** supports timed and Pomodoro sessions, pause and resume, daily goals and local history. With Usage Access it can show observed app activity and evaluate daily limits on refresh. Focus sessions can temporarily select a profile for NotiFlow and use a session-owned DND rule with policy access. See the [FocusOS guide](docs/FOCUSOS.md).
 
-**FileLab** works with folders and files selected in Android’s system picker. It creates and extracts ZIPs, inspects APKs, exports accessible installed APKs and compares SHA-256 hashes. See the [FileLab guide](docs/FILELAB.md).
+**FileLab** works with folders and files selected in Android’s system picker. Open an archive directly in Explorer to browse its folders or extract selected files. The readers cover standard ZIP, single-volume RAR4 and RAR5, TAR and TAR.GZ. FileLab can also create ZIPs, inspect APKs, export accessible installed APKs and compare SHA-256 hashes. See the [FileLab guide](docs/FILELAB.md).
 
 ## Privacy and permissions
 
@@ -46,7 +46,7 @@ DroidLab works offline. The app has no Internet permission, accounts, ads or tel
 
 ## Compatibility and architecture
 
-Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version code 4 on the FileLab feature branch.
+Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version code 5 on the FileLab feature branch.
 
 One Android app module uses Kotlin, Jetpack Compose and Material 3. Feature packages share a Compose shell and manually wired state. Kotlin coroutines and Flow connect UI and storage. Preferences DataStore holds settings and focus sessions, and Room stores NotiFlow history and rules with versioned schemas. See the [architecture guide](docs/ARCHITECTURE.md).
 
@@ -56,13 +56,15 @@ One Android app module uses Kotlin, Jetpack Compose and Material 3. Feature pack
 | Gradle wrapper and Android Gradle Plugin | 8.9 and 8.5.2 |
 | Kotlin and Compose compiler | 1.9.24 and 1.5.14 |
 | Compose BOM | 2024.06.00 |
+| FileLab native reader | libarchive 3.8.11, Android NDK 27.1.12297006 and CMake 3.30.5 |
 | DataStore and Room | 1.1.1 and 2.6.1 |
 
 ## Build
 
-Install JDK 17, Android SDK Platform 34, Build Tools 34.0.0 and platform-tools. Point `JAVA_HOME` and `ANDROID_HOME` to those installations. The first build may need network access for tooling and dependencies.
+Install JDK 17, Android SDK Platform 34, Build Tools 34.0.0, platform-tools, Android NDK 27.1.12297006 and Android SDK CMake 3.30.5. Point `JAVA_HOME` and `ANDROID_HOME` to those installations. Before the first native build, approve the libarchive source download and run the preparation script below. It verifies the pinned archive digest and caches the source under `.local/filelab-native`. Subsequent builds can reuse it offline.
 
 ```sh
+sh scripts/prepare-filelab-native.sh
 export GRADLE_USER_HOME="$PWD/.local/gradle"
 export ANDROID_USER_HOME="$PWD/.local/android"
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain
@@ -72,13 +74,13 @@ The local APK is `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `g
 
 ## Install or update
 
-For the v0.3 checkpoint, download the APK and checksum from the GitHub pre-release. Build v0.4 locally from the feature branch. Verify the download with `sha256sum -c DroidLab-v0.3.0-alpha-debug.apk.sha256` from the download directory. The APK is a **debug-signed development build for personal testing**.
+For the v0.3 checkpoint, download the APK and checksum from the GitHub pre-release. Build v0.4.1 locally from the feature branch. Verify the download with `sha256sum -c DroidLab-v0.3.0-alpha-debug.apk.sha256` from the download directory. The APK is a **debug-signed development build for personal testing**.
 
-For the locally built v0.4 APK, run `adb install -r app/build/outputs/apk/debug/app-debug.apk` with an authorized USB debugging device connected. For the v0.3 checkpoint, substitute the downloaded APK path. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a compatible signing certificate. A locally built APK may use a different debug certificate.
+For the locally built v0.4.1 APK, run `adb install -r app/build/outputs/apk/debug/app-debug.apk` with an authorized USB debugging device connected. For the v0.3 checkpoint, substitute the downloaded APK path. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a compatible signing certificate. A locally built APK may use a different debug certificate.
 
 ## Testing and known limitations
 
-Version 0.4.0-alpha passed 31 unit tests and debug assembly. Android lint reported zero errors and 41 warnings. The development APK installed in place over v0.3 with a compatible signing certificate. The [progress log](docs/PROGRESS.md) records the handset coverage and pending checks.
+The v0.4.1 debug build passed 38 unit tests and assembled with zero lint errors and 43 warnings. Eight instrumentation cases passed on the owner’s handset, including full and selected extraction against reference hashes for RAR4, RAR5, ZIP, TAR and TAR.GZ. The debug APK is 26,163,528 bytes, an increase of 1,682,243 bytes from v0.4.0. Consult the [FileLab compatibility matrix](docs/FILELAB.md#archive-compatibility) and the [progress log](docs/PROGRESS.md) for actual coverage.
 
 - Android may deliver notification alerts before NotiFlow can act. Opening relies on a valid action or a launchable originating app. A successful launch from a valid content intent still needs handset verification.
 - Usage totals estimate observed foreground activity. Limits warn on refresh, and Android may delay background completion alerts.

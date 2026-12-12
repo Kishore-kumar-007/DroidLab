@@ -1,6 +1,7 @@
 package com.nammagamingtamil.droidlab.feature.filelab
 
 import android.app.Application
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +22,7 @@ internal data class FileTaskState(
     val busy: Boolean = false,
     val cancelling: Boolean = false,
     val bytes: Long = 0,
+    @StringRes val operation: Int = R.string.fl_working,
     @StringRes val message: Int? = null,
 )
 
@@ -35,6 +37,15 @@ internal class FileLabModel(app: Application) : AndroidViewModel(app) {
     val task = mutable.asStateFlow()
     private var job: Job? = null
 
+    fun browse(uri: Uri, label: String? = null, opened: () -> Unit = {}) {
+        val large = archives.large
+        run({ p -> (label ?: documents.displayName(uri)) to documents.archiveEntries(uri, p, large) },
+            ioError = R.string.fl_bad_archive, result = { (name, items) ->
+                archives.open(uri, name, items)
+                opened()
+            }, operation = R.string.fl_read_archive)
+    }
+
     fun clearMessage() { mutable.update { it.copy(message = null) } }
 
     fun message(@StringRes message: Int) {
@@ -45,10 +56,11 @@ internal class FileLabModel(app: Application) : AndroidViewModel(app) {
         work: (progress: (Long) -> Unit) -> T,
         @StringRes success: Int? = null,
         @StringRes ioError: Int = R.string.fl_io_error,
+        @StringRes operation: Int = R.string.fl_working,
         result: (T) -> Unit = {},
     ) {
         if (job?.isCompleted == false) return
-        mutable.value = FileTaskState(busy = true)
+        mutable.value = FileTaskState(busy = true, operation = operation)
         job = viewModelScope.launch {
             try {
                 val value = withContext(Dispatchers.IO) {
@@ -73,6 +85,7 @@ internal class FileLabModel(app: Application) : AndroidViewModel(app) {
                 message(when (e) {
                     is InvalidName -> R.string.fl_invalid_name
                     is NameTaken -> R.string.fl_duplicate
+                    is UnsupportedArchive -> R.string.fl_unsupported_archive
                     is InvalidArchive, is ZipException -> R.string.fl_bad_archive
                     is LimitExceeded -> R.string.fl_limit
                     is PartialOutput -> R.string.fl_partial

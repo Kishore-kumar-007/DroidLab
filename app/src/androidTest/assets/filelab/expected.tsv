@@ -1,0 +1,22 @@
+rar4.rar	test.txt	2d45c5f87d1b6cef59a1d67a0ddeea9c75a7df81e5b64d30ecff39199b411bd9
+rar4.rar	testdir/test.txt	2d45c5f87d1b6cef59a1d67a0ddeea9c75a7df81e5b64d30ecff39199b411bd9
+rar4.rar	testshortcut.lnk	08b633f146f22534956b11bbc92e85f3f975e2820ecb892f958db5ae7bd7cf1f
+rar4.rar	testdir/	
+rar4.rar	testemptydir/	
+rar5.rar	test1.bin	7d89f86f9f69d744ffff3fc043e15bf89fc3ffc134ffcbb31d164a99bb8b67b0
+rar5.rar	test2.bin	f81e6fceeeab366306b23466bf6bb3aac2875e0906dc20a8652be0696ceb15a2
+rar5.rar	test3.bin	5e621f2b6ce8fed758c3df8221f994eda55d1e432c7cc4349c34a30ec2e1c43d
+rar5.rar	test4.bin	2627f40180217252956edb9a426e8d3e344adaf89019d3bccbe04f6c3416dcdd
+nested.zip	nested/hello-தமிழ்.txt	91a29535b3c78e4a1cbb7920a6c8fe853ca36b1fb08dcabbfe207681b3e50622
+nested.zip	empty.txt	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+nested.zip	nested/	
+nested.zip	nested/empty/	
+nested.tar	nested/hello-தமிழ்.txt	91a29535b3c78e4a1cbb7920a6c8fe853ca36b1fb08dcabbfe207681b3e50622
+nested.tar	empty.txt	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+nested.tar	nested/	
+nested.tar	nested/empty/	
+nested.tgz	nested/hello-தமிழ்.txt	91a29535b3c78e4a1cbb7920a6c8fe853ca36b1fb08dcabbfe207681b3e50622
+nested.tgz	empty.txt	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+nested.tgz	nested/	
+nested.tgz	nested/empty/	
+rar4-compressed.rar	multi_lzss_blocks_test.txt	49a84a381599f749f93beaf486f3d661883d45659d9f46bfde9d34f72644f208

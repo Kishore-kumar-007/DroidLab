@@ -14,6 +14,7 @@ internal const val ZIP_DEPTH_LIMIT = 32
 internal const val ZIP_NODE_LIMIT = 10_000
 
 internal fun archivePath(name: String): List<String> {
+    if (name.length > 4096) throw InvalidArchive()
     val parts = name.removeSuffix("/").split('/')
     if (parts.size > ZIP_DEPTH_LIMIT || parts.any { !validName(it) }) throw InvalidArchive()
     return parts
@@ -24,27 +25,14 @@ internal data class ZipSource(val name: String, val open: (() -> InputStream)? =
 internal fun checkedEntries(zip: ZipFile, maxEntries: Int = ZIP_ENTRY_LIMIT, maxBytes: Long = ZIP_EXPANDED_LIMIT, checkpoint: () -> Unit = {}): List<ZipEntry> {
     if (zip.size() > maxEntries) throw LimitExceeded()
     val entries = ArrayList<ZipEntry>(zip.size())
-    val paths = mutableMapOf<List<String>, Pair<List<String>, Boolean>>()
-    val explicit = mutableSetOf<List<String>>()
-    var total = 0L
+    val index = EntryIndex(maxBytes, maxEntries)
     val items = zip.entries()
     while (items.hasMoreElements()) {
         checkpoint()
         val entry = items.nextElement()
-        val path = archivePath(entry.name)
-        if (entry.method != ZipEntry.STORED && entry.method != ZipEntry.DEFLATED) throw InvalidArchive()
-        if (entry.size < 0 || entry.crc < 0 || (entry.isDirectory && entry.size != 0L)) throw InvalidArchive()
-        if (entry.size > maxBytes - total) throw LimitExceeded()
-        total += entry.size
-        val key = path.map(::nameKey)
-        if (!explicit.add(key)) throw InvalidArchive()
-        for (depth in 1..path.size) {
-            val original = path.take(depth)
-            val directory = depth < path.size || entry.isDirectory
-            val existing = paths.putIfAbsent(key.take(depth), original to directory)
-            if (existing != null && existing != (original to directory)) throw InvalidArchive()
-            if (paths.size > ZIP_NODE_LIMIT) throw LimitExceeded()
-        }
+        if (entry.method != ZipEntry.STORED && entry.method != ZipEntry.DEFLATED) throw UnsupportedArchive()
+        if (entry.crc < 0) throw InvalidArchive()
+        index.add(ArchiveItem(entry.name, entry.size, entry.isDirectory))
         entries += entry
     }
     return entries

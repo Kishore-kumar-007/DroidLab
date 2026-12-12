@@ -40,7 +40,12 @@ private enum class Section(@StringRes val label: Int) {
 internal fun FileLabScreen(model: FileLabModel) {
     var section by rememberSaveable { mutableStateOf<Section?>(null) }
     val task by model.task.collectAsStateWithLifecycle()
-    val back = { section = null }
+    var fromExplorer by rememberSaveable { mutableStateOf(false) }
+    DisposableEffect(model) { onDispose { model.archives.large = false } }
+    val back: () -> Unit = {
+        section = if (fromExplorer) Section.Explorer else null
+        fromExplorer = false
+    }
     BackHandler(section != null) { if (task.busy) model.cancel() else back() }
     val colors = MaterialTheme.colorScheme
     val accent = if (colors.surface.luminance() < 0.4f) Color(filelab.accent) else Color(0xFF98400D)
@@ -50,8 +55,9 @@ internal fun FileLabScreen(model: FileLabModel) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(if (task.cancelling) R.string.fl_cancelling else R.string.fl_processing,
-                            bytesLabel(task.bytes)), Modifier.weight(1f))
+                        Text(if (task.cancelling) stringResource(R.string.fl_cancelling)
+                            else stringResource(R.string.fl_processing, stringResource(task.operation), bytesLabel(task.bytes)),
+                            Modifier.weight(1f))
                         TextButton(model::cancel, enabled = !task.cancelling) { Text(stringResource(R.string.fl_cancel)) }
                     }
                 }
@@ -64,9 +70,11 @@ internal fun FileLabScreen(model: FileLabModel) {
                 }
             }
             when (section) {
-                Section.Explorer -> ExplorerScreen(model, task.busy, back)
-                Section.Archives -> ArchiveScreen(model, task.busy, back)
-                Section.Apk -> ApkScreen(model, task.busy, back)
+                Section.Explorer -> ExplorerScreen(model, task.busy, back,
+                    viewArchive = { fromExplorer = true; section = Section.Archives },
+                    viewApk = { fromExplorer = true; section = Section.Apk })
+                Section.Archives -> ArchiveScreen(model, task.busy, back, fromExplorer)
+                Section.Apk -> ApkScreen(model, task.busy, back, fromExplorer)
                 Section.Integrity -> IntegrityScreen(model, task.busy, back)
                 null -> FilePage(R.string.filelab, null, task.busy) {
                     item { Text(stringResource(R.string.filelab_desc)) }
@@ -83,13 +91,13 @@ internal fun FileLabScreen(model: FileLabModel) {
 }
 
 @Composable
-internal fun FilePage(@StringRes title: Int, back: (() -> Unit)?, busy: Boolean, content: LazyListScope.() -> Unit) {
+internal fun FilePage(@StringRes title: Int, back: (() -> Unit)?, busy: Boolean, @StringRes backLabel: Int = R.string.fl_filelab_home, content: LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                if (back != null) TextButton(back, enabled = !busy) { Text(stringResource(R.string.fl_filelab_home)) }
+                if (back != null) TextButton(back, enabled = !busy) { Text(stringResource(backLabel)) }
                 Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             }
             content()

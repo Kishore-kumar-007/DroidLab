@@ -12,7 +12,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.util.zip.ZipFile
+import androidx.core.content.FileProvider
 
 internal data class Doc(
     val uri: Uri,
@@ -27,7 +27,7 @@ internal data class Doc(
     val identity get() = uri.authority to DocumentsContract.getDocumentId(uri)
 }
 
-internal class Documents(context: Context) {
+internal class Documents(private val context: Context) {
     private val resolver = context.contentResolver
     private val cache = File(context.cacheDir, "filelab")
     private var cachePrepared = false
@@ -200,7 +200,7 @@ internal class Documents(context: Context) {
         return write(destination, name, "application/zip", checkpoint = { progress(0) }) { writeZip(it, sources, progress) }
     }
 
-    fun <T> withLocalCopy(uri: Uri, suffix: String, progress: (Long) -> Unit, action: (File) -> T): T {
+    fun <T> withLocalCopy(uri: Uri, suffix: String, progress: (Long) -> Unit, inputLimit: Long = ZIP_INPUT_LIMIT, action: (File) -> T): T {
         if (!cachePrepared) {
             if (!cache.isDirectory && !cache.mkdir()) throw IOException()
             cache.listFiles()?.filter { it.isFile && it.name.startsWith("filelab-") }?.forEach { it.delete() }
@@ -208,55 +208,102 @@ internal class Documents(context: Context) {
         }
         val file = File.createTempFile("filelab-", suffix, cache)
         try {
-            input(uri).use { source -> file.outputStream().use { pump(source, it, ZIP_INPUT_LIMIT, progress) } }
+            input(uri).use { source -> file.outputStream().use { pump(source, it, inputLimit, progress) } }
             return action(file)
         } finally {
             file.delete()
         }
     }
 
-    fun archiveEntries(uri: Uri, progress: (Long) -> Unit): List<ArchiveItem> =
-        withLocalCopy(uri, ".zip", progress) { file ->
-            ZipFile(file).use { zip ->
-                checkedEntries(zip, checkpoint = { progress(0) }).map { ArchiveItem(it.name, it.size, it.isDirectory) }
-            }
-        }
+    private fun <T> withArchive(uri: Uri, large: Boolean, progress: (Long) -> Unit, block: (ArchiveReader) -> T): T {
+        val limits = ArchiveLimits.forOperation(large, context.cacheDir.usableSpace)
+        return withLocalCopy(uri, ".archive", progress, limits.compressed) { block(ArchiveReader(it, limits)) }
+    }
 
-    fun extract(uri: Uri, destination: Doc, selected: Set<String>?, progress: (Long) -> Unit): Doc {
-        val named = displayName(uri)?.let { if (it.endsWith(".zip", true)) it.dropLast(4) else it }
-        val name = named?.takeIf(::validName) ?: "ZIP"
-        return withLocalCopy(uri, ".zip", progress) { file ->
-            ZipFile(file).use { zip ->
-                val all = checkedEntries(zip, checkpoint = { progress(0) })
-                val entries = if (selected == null) all else all.filter { it.name in selected }
-                if (selected != null && entries.size != selected.size) throw InvalidArchive()
-                val root = create(destination, name, Document.MIME_TYPE_DIR, keepBoth = true)
-                cleanOnFailure({ remove(root.uri) }) {
-                    val directories = mutableMapOf(emptyList<String>() to root)
-                    var remaining = ZIP_EXPANDED_LIMIT
-                    for (entry in entries) {
-                        progress(0)
-                        val parts = archivePath(entry.name)
-                        var parent = root
-                        val depth = if (entry.isDirectory) parts.size else parts.size - 1
-                        for (i in 1..depth) {
-                            val path = parts.take(i)
-                            parent = directories.getOrPut(path) { create(parent, parts[i - 1], Document.MIME_TYPE_DIR) }
-                        }
-                        if (!entry.isDirectory) {
-                            val leaf = parts.last()
-                            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(nameKey(leaf.substringAfterLast('.', "")))
-                            write(parent, leaf, mime ?: "application/octet-stream", keepBoth = false, checkpoint = { progress(0) }) { out ->
-                                remaining -= readEntry(zip, entry, out, remaining, progress)
-                            }
-                        }
-                    }
-                    progress(0)
-                    root
-                }
+    fun archiveEntries(uri: Uri, progress: (Long) -> Unit, large: Boolean = false): List<ArchiveItem> =
+        withArchive(uri, large, progress) { it.list(progress) }
+
+    fun testArchive(uri: Uri, progress: (Long) -> Unit, large: Boolean = false) {
+        withArchive(uri, large, progress) { reader ->
+            val discard = object : OutputStream() {
+                override fun write(b: Int) = Unit
+                override fun write(b: ByteArray, off: Int, len: Int) = Unit
             }
+            reader.visit(ArchiveVisitor { if (it.directory) null else discard }, progress)
         }
     }
+
+    private fun mimeFor(name: String) = MimeTypeMap.getSingleton()
+        .getMimeTypeFromExtension(nameKey(name.substringAfterLast('.', ""))) ?: "application/octet-stream"
+
+    fun previewEntry(uri: Uri, name: String, progress: (Long) -> Unit, large: Boolean = false): Doc =
+        withArchive(uri, large, progress) { reader ->
+            val entry = reader.list(progress).singleOrNull { it.name == name && !it.directory } ?: throw InvalidArchive()
+            val leaf = archivePath(name).last()
+            val mime = mimeFor(leaf)
+            if (!safePreviewMime(mime)) throw UnsupportedArchive()
+            if (entry.size > PREVIEW_LIMIT || entry.size > context.cacheDir.usableSpace - 128 * MIB) throw LimitExceeded()
+            val previews = File(context.cacheDir, "filelab-previews")
+            if (!previews.isDirectory && !previews.mkdir()) throw IOException()
+            // Keep only the most recent preview. Each gets a fresh URI, so older grants cannot expose a later file.
+            previews.listFiles()?.forEach { old -> if (!old.deleteRecursively()) throw IOException() }
+            val session = File(previews, java.util.UUID.randomUUID().toString())
+            if (!session.mkdir()) throw IOException()
+            val file = File(session, leaf)
+            cleanOnFailure({ if (!session.deleteRecursively()) throw IOException() }) {
+                reader.visit(ArchiveVisitor { item ->
+                    if (item == entry) file.outputStream() else null
+                }, progress)
+                if (!file.isFile || file.length() != entry.size) throw InvalidArchive()
+                val content = FileProvider.getUriForFile(context, context.packageName + ".filelab.preview", file)
+                Doc(content, leaf, mime, file.length(), file.lastModified(), 0)
+            }
+        }
+
+    fun extract(uri: Uri, destination: Doc, selected: Set<String>?, progress: (Long) -> Unit,
+        folderName: String? = null, here: Boolean = false, large: Boolean = false): Doc =
+        withArchive(uri, large, progress) { reader ->
+            val all = reader.list(progress)
+            val wanted = all.filter { selected == null || it.name in selected }.associateBy { it.name }
+            if (selected != null && (selected.isEmpty() || selected.size != wanted.size)) throw InvalidArchive()
+            val created = mutableListOf<Doc>()
+            fun newDocument(parent: Doc, name: String, mime: String, keepBoth: Boolean): Doc =
+                create(parent, name, mime, keepBoth).also { created.add(it) }
+            fun rollback() {
+                var incomplete = false
+                for (doc in created.asReversed()) {
+                    try {
+                        if (doc.directory && children(doc).isNotEmpty()) incomplete = true else remove(doc.uri)
+                    } catch (_: Exception) { incomplete = true }
+                }
+                if (incomplete) throw PartialOutput()
+            }
+
+            cleanOnFailure(::rollback) {
+                val stem = displayName(uri)?.substringBeforeLast('.')?.takeIf(::validName) ?: "Archive"
+                val root = if (here) destination else newDocument(destination, folderName ?: stem, Document.MIME_TYPE_DIR, true)
+                val dirs = mutableMapOf(emptyList<String>() to root)
+                reader.visit(ArchiveVisitor { item ->
+                    if (item.name !in wanted) return@ArchiveVisitor null
+                    val path = archivePath(item.name)
+                    var parent = root
+                    for (i in 1..(if (item.directory) path.size else path.size - 1)) {
+                        progress(0)
+                        parent = dirs.getOrPut(path.take(i)) {
+                            newDocument(parent, path[i - 1], Document.MIME_TYPE_DIR, here && i == 1)
+                        }
+                    }
+                    if (item.directory) null else {
+                        val leaf = path.last()
+                        output(newDocument(parent, leaf, mimeFor(leaf), here && path.size == 1).uri)
+                    }
+                }, progress)
+                progress(0)
+                root
+            }
+        }
 }
 
-internal data class ArchiveItem(val name: String, val size: Long, val directory: Boolean)
+internal fun safePreviewMime(mime: String): Boolean = mime == "text/plain" || mime == "application/pdf" ||
+    mime in setOf("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp") ||
+    mime.startsWith("audio/") || mime.startsWith("video/")

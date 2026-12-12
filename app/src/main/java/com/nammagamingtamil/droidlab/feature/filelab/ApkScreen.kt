@@ -29,7 +29,7 @@ internal class ApkState {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ApkScreen(model: FileLabModel, busy: Boolean, back: () -> Unit) {
+internal fun ApkScreen(model: FileLabModel, busy: Boolean, back: () -> Unit, fromExplorer: Boolean = false) {
     val state = model.apkState
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -61,9 +61,9 @@ internal fun ApkScreen(model: FileLabModel, busy: Boolean, back: () -> Unit) {
         }
     }
 
-    BackHandler(info != null) { if (busy) model.cancel() else state.inspected = null }
-    LaunchedEffect(Unit) { if (state.listed == null && !busy) load() }
-    FilePage(R.string.fl_apk, { model.clearMessage(); back() }, busy) {
+    BackHandler(info != null && !fromExplorer) { if (busy) model.cancel() else state.inspected = null }
+    LaunchedEffect(info) { if (info == null && state.listed == null && !busy) load() }
+    FilePage(R.string.fl_apk, { model.clearMessage(); back() }, busy, if (fromExplorer) R.string.fl_return_explorer else R.string.fl_filelab_home) {
         item {
             if (state.outputs.isNotEmpty()) {
                 Text(stringResource(R.string.fl_exports, state.outputs.size))
@@ -115,7 +115,7 @@ internal fun ApkScreen(model: FileLabModel, busy: Boolean, back: () -> Unit) {
             }
         } else {
             item {
-                FileAction(R.string.fl_back_to_apps, !busy) { state.inspected = null }
+                if (!fromExplorer) FileAction(R.string.fl_back_to_apps, !busy) { state.inspected = null }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     info.icon?.let { Image(it.asImageBitmap(), null, Modifier.size(40.dp)) }
                     SelectionContainer {

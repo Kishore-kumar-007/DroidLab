@@ -6,7 +6,7 @@ App ID com.nammagamingtamil.droidlab; version 0.5.1-alpha, versionCode 7; minSdk
 ## Modules
 - NotiFlow: local notification history, priority inbox, user-authored filtering/snooze rules; explicit notification access; notification alerts can precede listener actions. See [NotiFlow architecture and testing](docs/NOTIFLOW.md).
 - FocusOS: study sessions, observed usage, app limits and opt-in DND. See [FocusOS](docs/FOCUSOS.md).
-- ArchLink: study KDE Connect compatibility and reuse after license review; secure pairing, transfers, filtered notifications; Linux telemetry may need desktop plugin.
+- ArchLink: v0.6.0-alpha (8) development branch. KDE Connect v8 LAN identity, TLS pairing, local trust and a user-started Android service. Ping and supported desktop media are implemented. File transfer, notification sync and telemetry remain pending. See [ArchLink](docs/ARCHLINK.md).
 - AudioScope: realme Buds Air 7 control through a foreground RFCOMM session, adapted from pinned QuickBuds v6.5.1. Use device observations for battery and settings. The owner accepted v0.5.1-alpha as a development checkpoint. See [AudioScope](docs/AUDIOSCOPE.md).
 - FileLab: scoped folder access, ZIP creation, archive directory browsing, extraction and testing, APK inspection and export, and streaming SHA-256. FileLab pins libarchive 3.8.11 for RAR4, RAR5, TAR and TAR.GZ and uses platform ZIP APIs. Native builds require NDK 27.1.12297006, CMake 3.30.5 and the checksum-verified source prepared by `scripts/prepare-filelab-native.sh`. See [FileLab](docs/FILELAB.md).
 - SystemLab: device info, network diagnostics, subnet learning, sensors. Real data only.

@@ -12,8 +12,8 @@ Concise coordination state for **Codex**, **Antigravity**, and **OpenCode**. Rea
 
 | Worktree | Branch | Base / HEAD | Status and owner |
 | --- | --- | --- | --- |
-| Primary checkout (`Project DroidLab`) | `develop` (plus `feature/archlink` ref at `5a557d2`) | `5a557d2` + uncommitted WIP | **Codex WIP (DO NOT MODIFY):** interrupted ArchLink implementation (`ArchLink*`, `LabShell.kt`, `AndroidManifest.xml`, `app/build.gradle.kts`, `libs.versions.toml`, local session note). |
-| Antigravity worktree (`DroidLab-AG`) | `chore/ag-tooling` | `5a557d2` | **Antigravity worktree:** developer tooling, tracked `.agents/skills/`, `docs/HANDOFF.md`, `scripts/bootstrap-worktree.sh`, and isolated `.local/` cache. |
+| Primary checkout (`Project DroidLab`) | `feature/archlink` | ArchLink checkpoint on tooling `95a83fa` | Codex owns the ArchLink prototype. The tooling-only fast-forward preserved the existing edits. |
+| Antigravity worktree (`DroidLab-AG`) | `chore/ag-tooling` | `95a83fa` | Antigravity tooling branch. The independent worktree remains intact. |
 
 - `main` holds verified release checkpoints (`5a557d2`).
 - `develop` (committed `5a557d2`) is the verified integration checkpoint; branch new feature/tooling work from `develop`.
@@ -28,12 +28,12 @@ Concise coordination state for **Codex**, **Antigravity**, and **OpenCode**. Rea
 | FileLab & APK Lens | Implemented (`0.4.0` / `0.4.1-alpha`) | Scoped SAF explorer, ZIP create/extract, native `libarchive 3.8.11` RAR4/RAR5/TAR/TAR.GZ, APK inspection/export, SHA-256. |
 | AudioScope | Checkpoint (`0.5.1-alpha`) | `connectedDevice` foreground service RFCOMM control for paired realme Buds Air 7 (adapted from QuickBuds v6.5.1). |
 | DroidEngine | Partial | Focus sessions supply a temporary profile for NotiFlow rule evaluation; broader automation planned (`0.7`). |
-| ArchLink | Interrupted WIP | Prototype changes live uncommitted in `Project DroidLab`; future local networking requires explicit approval. |
+| ArchLink | Development branch (`0.6.0-alpha`, code 8) | LAN v8, certificate pairing, persistent service and paired ping/battery/MPRIS integration. See [ARCHLINK.md](ARCHLINK.md). |
 | SystemLab | Planned | Placeholder module route only; no fake readings. |
 
 ## 4. Known Issues and Pending Verification
 
-- **ArchLink:** Interrupted Codex implementation in `Project DroidLab` must be preserved and resumed/reviewed separately. Existing modules stay offline; ArchLink local networking requires explicit permission and privacy review without telemetry or unauthorized external traffic.
+- **ArchLink:** Run `git log -1 --oneline feature/archlink` for the current checkpoint. Discovery and TCP identity exchange reached mutual TLS with KDE Connect 26.08.3, where the handshake failed. Diagnose the TLS exchange while preserving certificate checks, then verify pairing, persisted trust, disconnect, reconnect and desktop media controls. File transfer and notification synchronization remain pending. Use the owner’s desktop and synthetic media for testing.
 - **AudioScope:** Detailed LHDC negotiation (owner reported LHDC working; recorded handset diagnostics measured AAC 44.1 kHz / 16-bit), BLE-sourced case battery reading, and a fresh Nearby devices denial/recovery cycle remain pending.
 - **NotiFlow / FocusOS:** Handset checks remain open for automatic destructive rules with master switch enabled, elapsed snooze return, permission revocation/re-grant, valid external content-intent open (`YouTube`/`WhatsApp`), granted Usage Access measurement, DND policy edge cases, and delayed background completion alerts.
 - **Accessibility / UI:** TalkBack, large-font, and broader UI optimization remain pending (`docs/ROADMAP.md`).

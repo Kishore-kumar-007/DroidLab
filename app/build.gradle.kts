@@ -20,9 +20,9 @@ android {
         }
         minSdk = 29
         targetSdk = 34
-        versionCode = 7
+        versionCode = 8
         testInstrumentationRunner = "com.nammagamingtamil.droidlab.feature.filelab.ArchiveVerification"
-        versionName = "0.5.1-alpha"
+        versionName = "0.6.0-alpha"
     }
     buildFeatures {
         compose = true
@@ -47,5 +47,6 @@ dependencies {
     implementation(libs.lifecycle)
     implementation(libs.viewmodel)
     implementation(libs.datastore)
+    implementation(libs.gson)
     testImplementation(libs.junit)
 }

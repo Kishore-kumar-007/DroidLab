@@ -20,7 +20,7 @@ DroidLab brings opt-in tools into one dashboard. The v0.5.1-alpha development ch
 | FocusOS | Implemented | Focus and Pomodoro sessions, history, observed usage, app limits and optional DND |
 | FileLab | Implemented | Scoped explorer, ZIP creation, archive browsing and extraction, APK inspection and export, and SHA-256 |
 | SystemLab | Planned | Device information and local diagnostics |
-| ArchLink | Planned | Android and Linux integration research |
+| ArchLink | Development branch | KDE Connect LAN prototype. Handset pairing is blocked at TLS. |
 | AudioScope | Development checkpoint | Paired realme Buds Air 7 battery, noise mode, EQ and supported device controls |
 | DroidEngine | Partial | Focus sessions can supply a temporary profile for NotiFlow rules. Broader automation is planned. |
 
@@ -34,7 +34,7 @@ DroidLab brings opt-in tools into one dashboard. The v0.5.1-alpha development ch
 
 ## Privacy and permissions
 
-DroidLab works offline. The app has no Internet permission, accounts, ads or telemetry. DataStore and Room data stay on the device, and Android backup is disabled. Keep notification and usage access off for features you do not need.
+DroidLab has no accounts, ads or telemetry. Existing modules operate locally. The ArchLink development build uses Android’s Internet permission for peer sockets on the same private local network. DataStore and Room data stay on the device, and Android backup is disabled. Keep notification and usage access off for features you do not need.
 
 | Access | Purpose |
 | --- | --- |
@@ -43,6 +43,7 @@ DroidLab works offline. The app has no Internet permission, accounts, ads or tel
 | Do Not Disturb access | Apply and remove FocusOS’s session-owned DND rule |
 | Notifications on Android 13+ | Show optional focus completion alerts |
 | Boot completed | Reconcile a persisted focus session after a restart |
+| Local network sockets and network state | Discover and connect to a paired KDE Connect desktop when ArchLink is started |
 | Nearby devices on Android 12+ | List paired devices, open the AudioScope control socket and optionally run a brief case-battery scan |
 | Android file and folder picker | Grant access to individual FileLab files and folders |
 | Launcher package visibility | List visible launchable apps for APK Lens |
@@ -93,7 +94,7 @@ The v0.4.1 debug build passed 38 unit tests and assembled with zero lint errors 
 
 ## Roadmap and development
 
-`main` holds the release checkpoint. The v0.3.0-alpha tag and FileLab v0.4.1 commit `f75807a` remain in history. ArchLink research is next on `develop`. SystemLab remains planned. UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
+`main` holds the release checkpoint. The v0.3.0-alpha tag and FileLab v0.4.1 commit `f75807a` remain in history. The ArchLink prototype is on `feature/archlink`. [ArchLink guide](docs/ARCHLINK.md) SystemLab remains planned. UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
 
 ## License status
 

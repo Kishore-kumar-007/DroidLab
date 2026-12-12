@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.feature.archlink.ArchLinkScreen
+import com.nammagamingtamil.droidlab.feature.archlink.archlink
 import com.nammagamingtamil.droidlab.feature.audioscope.AudioScopeModel
 import com.nammagamingtamil.droidlab.feature.audioscope.AudioScopeScreen
 import com.nammagamingtamil.droidlab.feature.audioscope.audioscope
@@ -75,6 +77,7 @@ internal fun LabShell(
                     module == focusos -> FocusScreen(focus, choices.profile)
                     module == filelab -> FileLabScreen(files)
                     module == audioscope -> AudioScopeScreen(audio)
+                    module == archlink -> ArchLinkScreen()
                     module != null -> ModuleDetails(module)
                     route == Tab.Settings.name -> Settings(choices, theme, visibility)
                     route == Tab.Automation.name -> Automation(choices.profile, profile)

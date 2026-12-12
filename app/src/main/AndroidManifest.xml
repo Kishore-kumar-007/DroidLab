@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
@@ -35,6 +38,8 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/filelab_preview_paths"/>
         </provider>
+        <service android:name=".feature.archlink.ArchLinkService" android:exported="false"
+            android:foregroundServiceType="connectedDevice"/>
         <service android:name=".feature.audioscope.AudioScopeService" android:exported="false"
             android:foregroundServiceType="connectedDevice"/>
         <receiver android:name=".feature.focusos.FocusAlarm" android:exported="false">

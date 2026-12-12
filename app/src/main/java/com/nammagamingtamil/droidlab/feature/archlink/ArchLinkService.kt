@@ -1,0 +1,474 @@
+package com.nammagamingtamil.droidlab.feature.archlink
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.LinkProperties
+import android.net.NetworkRequest
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.app.MainActivity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal enum class ArchStatus { Off, Starting, Running, NoNetwork, Failed }
+internal data class ArchDeviceCard(
+    val id: String,
+    val name: String,
+    val reachable: Boolean,
+    val paired: Boolean,
+    val capabilities: Int = 0,
+    val code: String? = null,
+    val confirmedLocally: Boolean = false,
+    val battery: ArchMediaUpdate.Battery? = null,
+    val canPing: Boolean = false,
+    val players: List<ArchMediaPlayer> = emptyList(),
+)
+internal data class ArchViewState(
+    val status: ArchStatus = ArchStatus.Off,
+    val devices: List<ArchDeviceCard> = emptyList(),
+    val error: Int? = null,
+)
+
+internal class ArchLinkService : Service() {
+    private class Link(val peer: ArchPeer, var paired: Boolean) {
+        val pairing = ArchPairing()
+        var confirmedLocally = false
+        var timeout: Job? = null
+        var battery: ArchMediaUpdate.Battery? = null
+        var listedPlayers = emptySet<String>()
+        val players = linkedMapOf<String, ArchMediaPlayer>()
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+    private val links = linkedMapOf<String, Link>()
+    private var remembered = emptySet<String>()
+    private val knownNames = mutableMapOf<String, String>()
+    private lateinit var trust: ArchTrust
+    private var transport: ArchTransport? = null
+    private var generation = 0
+    private var registered = false
+    private var retryJob: Job? = null
+    private var localNetwork: ArchLan? = null
+    private var status = ArchStatus.Starting
+    private var error: Int? = null
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { scope.launch { syncNetwork() } }
+        override fun onLost(network: Network) { scope.launch { syncNetwork() } }
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            scope.launch { syncNetwork() }
+        }
+        override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
+            scope.launch { syncNetwork() }
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action != START) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (active === this) return START_NOT_STICKY
+        try {
+            startNotification()
+        } catch (_: IllegalStateException) {
+            mutable.value = ArchViewState(ArchStatus.Failed)
+            stopSelf()
+            return START_NOT_STICKY
+        } catch (_: SecurityException) {
+            mutable.value = ArchViewState(ArchStatus.Failed)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        active = this
+        publish()
+        scope.launch {
+            try {
+                trust = withContext(Dispatchers.IO) { ArchTrust(applicationContext) }
+                remembered = withContext(Dispatchers.IO) { trust.trustedIds() }
+                connectivity.registerNetworkCallback(
+                    NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                        .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET).build(), network,
+                )
+                registered = true
+                syncNetwork()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                status = ArchStatus.Failed
+                publish()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun syncNetwork() {
+        val selected = findArchLan(connectivity)
+        if (selected == localNetwork && (transport != null || status != ArchStatus.Starting)) return
+        localNetwork = selected
+        startTransport()
+    }
+
+    private fun startTransport() {
+        val epoch = ++generation
+        retryJob?.cancel()
+        transport?.close()
+        transport = null
+        links.values.forEach { it.timeout?.cancel() }
+        links.clear()
+        if (localNetwork == null) {
+            status = ArchStatus.NoNetwork
+            publish()
+            return
+        }
+        status = ArchStatus.Starting
+        publish()
+        val next = ArchTransport(
+            applicationContext, trust, "DroidLab",
+            ArchMedia.INCOMING, ArchMedia.OUTGOING,
+            onConnected = { peer ->
+                scope.launch {
+                    if (generation != epoch) peer.close() else connected(peer, epoch)
+                }
+            },
+            onPacket = { peer, packet ->
+                scope.launch {
+                    if (generation == epoch) receive(peer, packet)
+                }
+            },
+            onDisconnected = { peer ->
+                scope.launch {
+                    if (generation == epoch && links[peer.id]?.peer === peer) {
+                        links.remove(peer.id)?.timeout?.cancel()
+                        publish()
+                        scheduleDiscovery()
+                    }
+                }
+            },
+        )
+        transport = next
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { next.start() }
+                if (epoch != generation) return@launch
+                status = ArchStatus.Running
+                publish()
+                scheduleDiscovery()
+            } catch (cancelled: CancellationException) {
+                next.close()
+                throw cancelled
+            } catch (_: Exception) {
+                next.close()
+                if (epoch == generation) {
+                    transport = null
+                    status = ArchStatus.Failed
+                    publish()
+                }
+            }
+        }
+    }
+
+    private fun scheduleDiscovery() {
+        if (retryJob?.isActive == true || status != ArchStatus.Running) return
+        retryJob = scope.launch {
+            for (wait in listOf(0L, 3_000L, 9_000L)) {
+                delay(wait)
+                val current = transport ?: break
+                withContext(Dispatchers.IO) { current.discover() }
+            }
+        }
+    }
+
+    private fun connected(peer: ArchPeer, epoch: Int) {
+        if (generation != epoch) {
+            peer.close()
+            return
+        }
+        val paired = peer.pairedAtHandshake
+        if (!paired && peer.id in remembered) {
+            peer.close()
+            return
+        }
+        val link = Link(peer, paired)
+        links.put(peer.id, link)?.let { old ->
+            old.timeout?.cancel()
+            old.peer.close()
+        }
+        if (paired) {
+            knownNames[peer.id] = peer.name
+            refreshFeatures(link)
+        }
+        publish()
+    }
+
+    private fun refreshFeatures(link: Link) {
+        sendFeature(link, ArchMedia.playersRequest())
+    }
+
+    private fun sendFeature(link: Link, packet: ArchPacket?) {
+        if (packet != null && link.paired && packet.type in link.peer.incomingCapabilities) {
+            scope.launch(Dispatchers.IO) { link.peer.send(packet) }
+        }
+    }
+
+    private suspend fun receive(peer: ArchPeer, packet: ArchPacket) {
+        val link = links[peer.id]?.takeIf { it.peer === peer } ?: return
+        if (packet.type == "kdeconnect.pair") {
+            applyPair(link, link.pairing.receive(packet, seconds(), link.paired))
+            if (link.pairing.pending != null) startPairTimeout(link)
+            publish()
+            return
+        }
+        if (!link.paired || packet.type !in peer.outgoingCapabilities || packet.type !in ArchMedia.INCOMING) return
+        when (val update = ArchMedia.decode(packet)) {
+            is ArchMediaUpdate.Battery -> link.battery = update
+            is ArchMediaUpdate.Ping -> error = R.string.al_ping_received
+            is ArchMediaUpdate.Players -> {
+                link.listedPlayers = update.ids.toSet()
+                link.players.keys.retainAll(link.listedPlayers)
+                update.ids.forEach { sendFeature(link, ArchMedia.playerRequest(it)) }
+            }
+            is ArchMediaUpdate.Player -> updatePlayer(link, update)
+            else -> Unit
+        }
+        publish()
+    }
+
+    private fun updatePlayer(link: Link, update: ArchMediaUpdate.Player) {
+        val patch = update.patch
+        if (patch.id !in link.listedPlayers) return
+        link.players[patch.id] = (link.players[patch.id] ?: ArchMediaPlayer(patch.id)).apply(patch)
+    }
+
+    private suspend fun applyPair(link: Link, event: ArchPairEvent) {
+        when (event) {
+            is ArchPairEvent.Trust -> {
+                try {
+                    withContext(Dispatchers.IO) {
+                        trust.pin(link.peer.id, link.peer.certificate)
+                    }
+                    remembered += link.peer.id
+                    knownNames[link.peer.id] = link.peer.name
+                    if (links[link.peer.id] === link) {
+                        val sent = withContext(Dispatchers.IO) { event.signal?.let(link.peer::send) ?: true }
+                        if (sent) {
+                            link.paired = true
+                            refreshFeatures(link)
+                        } else {
+                            withContext(Dispatchers.IO) { trust.remove(link.peer.id) }
+                            remembered -= link.peer.id
+                            link.peer.close()
+                            error = R.string.al_pair_failed
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    error = R.string.al_pair_failed
+                    link.peer.close()
+                }
+            }
+            ArchPairEvent.RemoveTrust -> removeTrust(link.peer.id, notify = false)
+            else -> Unit
+        }
+    }
+
+    private fun startPairTimeout(link: Link) {
+        val pending = link.pairing.pending ?: return
+        link.timeout?.cancel()
+        val lifetime = if (pending.direction == ArchPairDirection.Incoming) 25 else 30
+        link.timeout = scope.launch {
+            delay(((pending.startedAt + lifetime - seconds()) * 1000).coerceAtLeast(100))
+            link.pairing.expire(seconds())?.let { packet -> withContext(Dispatchers.IO) { link.peer.send(packet) } }
+            publish()
+        }
+    }
+
+    fun discover(address: String?) {
+        error = null
+        val link = transport
+        if (link == null) {
+            startTransport()
+            return
+        }
+        scope.launch {
+            val sent = withContext(Dispatchers.IO) { link.discover(address) }
+            if (!sent && address != null) error = R.string.al_address_error
+            publish()
+        }
+    }
+
+    fun requestPair(id: String) {
+        val link = links[id]?.takeUnless { it.paired } ?: return
+        val packet = link.pairing.request(seconds()) ?: return
+        link.confirmedLocally = false
+        startPairTimeout(link)
+        publish()
+        scope.launch(Dispatchers.IO) { link.peer.send(packet) }
+    }
+
+    fun confirm(id: String, code: String) {
+        val link = links[id]?.takeUnless { it.paired } ?: return
+        val expected = code(link) ?: return
+        if (!code.trim().equals(expected, ignoreCase = true)) {
+            error = R.string.al_pair_failed
+            publish()
+            return
+        }
+        scope.launch {
+            link.confirmedLocally = true
+            applyPair(link, link.pairing.confirm(code.trim(), trust.certificate.publicKey.encoded,
+                link.peer.certificate.publicKey.encoded, seconds()))
+            publish()
+        }
+    }
+
+    fun cancelPair(id: String) {
+        val link = links[id]?.takeUnless { it.paired } ?: return
+        val packet = link.pairing.cancel() ?: return
+        link.timeout?.cancel()
+        link.confirmedLocally = false
+        publish()
+        scope.launch(Dispatchers.IO) { link.peer.send(packet) }
+    }
+
+    fun unpair(id: String) {
+        scope.launch { removeTrust(id, notify = true); publish() }
+    }
+
+    private suspend fun removeTrust(id: String, notify: Boolean) {
+        if (id !in remembered) return
+        val link = links[id]
+        if (link != null) {
+            link.paired = false
+            link.timeout?.cancel()
+        }
+        try {
+            withContext(Dispatchers.IO) {
+                trust.remove(id)
+                if (notify) link?.peer?.send(ArchPacket("kdeconnect.pair", mapOf("pair" to false)))
+            }
+            remembered -= id
+            knownNames.remove(id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            error = R.string.al_pair_failed
+        } finally {
+            link?.peer?.close()
+        }
+    }
+
+    fun ping(id: String) {
+        links[id]?.let { sendFeature(it, ArchMedia.ping()) }
+    }
+
+    fun media(id: String, player: String, action: ArchMediaAction) {
+        val link = links[id] ?: return
+        val target = link.players[player] ?: return
+        sendFeature(link, ArchMedia.action(target, action))
+    }
+
+    fun volume(id: String, player: String, percent: Int) {
+        val link = links[id] ?: return
+        val target = link.players[player] ?: return
+        sendFeature(link, ArchMedia.volume(target, percent))
+    }
+
+    private fun code(link: Link): String? = link.pairing.pending?.let {
+        archVerificationCode(trust.certificate.publicKey.encoded, link.peer.certificate.publicKey.encoded, it.timestamp)
+    }
+
+    private fun publish() {
+        if (active !== this) return
+        val connected = links.values.map { link ->
+            ArchDeviceCard(link.peer.id, link.peer.name, true, link.paired,
+                (link.peer.incomingCapabilities + link.peer.outgoingCapabilities).size,
+                code(link), link.confirmedLocally, link.battery,
+                "kdeconnect.ping" in link.peer.incomingCapabilities, link.players.values.toList())
+        }
+        val offline = remembered.filterNot { it in links }.sorted().map { id ->
+            ArchDeviceCard(id, knownNames[id] ?: id.take(8), false, true)
+        }
+        mutable.value = ArchViewState(status, connected + offline, error)
+    }
+
+    private fun startNotification() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.al_notification_channel),
+            NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, NOTIFICATION, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, NOTIFICATION, Intent(this, ArchLinkService::class.java).setAction(STOP),
+            PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.lab_mark)
+            .setContentTitle(getString(R.string.al_notification_title))
+            .setContentText(getString(R.string.al_notification_status))
+            .setOnlyAlertOnce(true).setOngoing(true).setContentIntent(open)
+            .addAction(0, getString(R.string.al_stop), stop).build()
+        startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+    }
+
+    override fun onDestroy() {
+        if (active === this) {
+            active = null
+            mutable.value = ArchViewState()
+        }
+        ++generation
+        if (registered) connectivity.unregisterNetworkCallback(network)
+        scope.cancel()
+        transport?.close()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+
+    private fun seconds(): Long = System.currentTimeMillis() / 1000
+
+    companion object {
+        private const val START = "com.nammagamingtamil.droidlab.archlink.START"
+        private const val STOP = "com.nammagamingtamil.droidlab.archlink.STOP"
+        private const val CHANNEL = "archlink"
+        private const val NOTIFICATION = 620
+        private val mutable = MutableStateFlow(ArchViewState())
+        val state = mutable.asStateFlow()
+        var active: ArchLinkService? = null
+            private set
+
+        fun start(context: Context) {
+            if (active != null) return
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, ArchLinkService::class.java).setAction(START))
+            } catch (_: IllegalStateException) {
+                mutable.value = ArchViewState(ArchStatus.Failed)
+            } catch (_: SecurityException) {
+                mutable.value = ArchViewState(ArchStatus.Failed)
+            }
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, ArchLinkService::class.java))
+        }
+    }
+}

@@ -230,3 +230,14 @@ Added `docs/HANDOFF.md`, `scripts/bootstrap-worktree.sh` (auto-detecting the pri
 - `python3 scripts/verify-filelab-fixtures.py`: exit 0; all 6 archive fixtures verified.
 - Post-edit checks: all 6 skills passed `quick_validate.py`; `sh scripts/bootstrap-worktree.sh` and `git check-ignore` verified `.gitignore` and script idempotency.
 - `adb devices -l` showed one connected handset; no APK was installed on the phone per onboarding constraints. Next steps: review/merge `chore/ag-tooling` when appropriate and separately resume/review Codex's ArchLink WIP in `Project DroidLab`.
+
+## 2026-12-12 · ArchLink prototype checkpoint
+
+Moved the existing ArchLink changes onto `feature/archlink` from the integrated `v0.5.1-alpha` checkpoint (`5a557d2`). Reviewed and fast-forwarded the independent developer tooling commit `95a83fa` onto the feature branch. The published checkpoint, `main` and `develop` were left intact. The prototype is version `0.6.0-alpha` (8).
+
+The resumed implementation adds local IPv4 discovery, a user-controlled connected-device service, a KDE Connect protocol 8 transport, certificate and pairing-code checks, persisted certificate pins and paired-only plugin dispatch. It can use an eligible Wi-Fi network while cellular is the handset's default. The peer certificate validation and pairing-code requirement stay in place during troubleshooting.
+
+- JDK 17, pinned SDK and native toolchain: `./gradlew --offline :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` passed. All 80 JVM tests passed, including 66 existing tests and 14 ArchLink tests. Lint reported 0 errors and 23 warnings. All six FileLab archive fixture hashes and the pinned libarchive archive checksum verified.
+- The handset accepted the update with `adb install -r`. The package, version code and signing certificate matched expectations. The installed APK was 26,282,261 bytes with SHA-256 `871b784f978f6d47d44b131a7ee66b26a023812bd09c281d656fff35dcc49642` at `app/build/outputs/apk/debug/app-debug.apk`. No application data was cleared. Three existing DataStore files matched before and after the diagnostic update. The active NotiFlow database checksum changed during that update, so this run does not establish row-level preservation.
+- With the existing Arch Linux KDE Connect 26.08.3 installation, the handset started its foreground service and opened the TCP listener over the phone hotspot. UDP discovery and TCP identity exchange reached the TLS stage in both connection directions. The TLS handshake failed before pairing. No device trust was added.
+- Full KDE pairing and unpairing, persisted trust after restart, connected-session lifecycle, actual desktop media controls and coexistence with active AudioScope playback remain unverified. File transfer and NotiFlow synchronization remain unimplemented. Resolve the TLS handshake before expanding the module.

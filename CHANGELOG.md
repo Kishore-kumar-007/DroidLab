@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0-alpha (development branch)
+
+- Add the ArchLink KDE Connect v8 LAN foundation with certificate validation and a pairing-code flow, persistent trust and a user-started local service.
+- Add paired ping, battery readouts when the peer supplies them, and supported desktop media controls.
+- Integrate Antigravity’s six DroidLab workspace skills and worktree bootstrap tooling.
+
 ## 0.5.1-alpha
 
 - Keep an explicitly started AudioScope control session in a connected-device foreground service across app and screen changes.

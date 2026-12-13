@@ -85,3 +85,8 @@ Inspect APK signing/metadata before any owner-approved handset install:
 ## v0.6.1-alpha integration stage
 
 Recovery checkpoint `1425dab` preserves the verified connection foundation. The current stage adapts the upstream text/URL share packets and MPRIS seek. Continue with authenticated payload channels and FileLab storage grants, remote input, and NotiFlow forwarding with per-peer opt-in. See the full [upstream plugin inventory](ARCHLINK.md#pinned-android-plugin-inventory) and [physical verification log](PROGRESS.md).
+
+
+## v0.6.2-alpha stabilization
+
+The local recovery point before stabilization is `0a17609`. See [PROGRESS.md](PROGRESS.md) for the actual file and PipeWire checks. Publication requires the file-transfer, system-volume and stability gates and explicit owner approval.

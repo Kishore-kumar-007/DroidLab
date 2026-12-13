@@ -2,6 +2,8 @@ package com.nammagamingtamil.droidlab.feature.archlink
 
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
+import androidx.core.content.IntentCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -29,10 +31,16 @@ import kotlinx.coroutines.launch
 class ArchShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val streams = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> emptyList()
+        }.distinct()
         val shared = if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
         } else null
-        if (shared == null || ArchShare.packet(shared) == null) {
+        if (streams.size > 32 || streams.any { it.scheme != "content" } ||
+            (streams.isEmpty() && (shared == null || ArchShare.packet(shared) == null))) {
             finish()
             return
         }
@@ -41,11 +49,22 @@ class ArchShareActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             var sending by remember { mutableStateOf(false) }
             var failed by remember { mutableStateOf(false) }
+            var transferPeer by remember { mutableStateOf<String?>(null) }
             LabTheme(useDarkTheme(ThemeMode.System)) {
                 Surface {
                     Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.al_send_text))
-                        Text(shared.take(240))
+                        if (streams.isEmpty()) Text(shared.orEmpty().take(240))
+                        else Text(stringResource(R.string.al_selected_files, streams.size))
+                        state.devices.firstOrNull { it.id == transferPeer }?.transfer?.let { transfer ->
+                            Text(stringResource(
+                                if (transfer.failed) R.string.al_transfer_failed
+                                else if (transfer.running) R.string.al_transfer_progress else R.string.al_transfer_done,
+                                transfer.name, transfer.copied, transfer.size))
+                            if (transfer.running) Button({ transferPeer?.let { ArchLinkService.active?.cancelFiles(it) } }) {
+                                Text(stringResource(android.R.string.cancel))
+                            }
+                        }
                         val peers = state.devices.filter { it.paired && it.reachable && it.canShareText }
                         if (peers.isEmpty()) {
                             Text(stringResource(R.string.al_no_share_peers))
@@ -57,11 +76,14 @@ class ArchShareActivity : ComponentActivity() {
                             Button({
                                 sending = true
                                 scope.launch {
-                                    if (ArchLinkService.active?.shareText(peer.id, shared) == true) finish()
+                                    if (streams.isNotEmpty()) {
+                                        if (ArchLinkService.submitFiles(this@ArchShareActivity, peer.id, streams)) transferPeer = peer.id
+                                        else failed = true
+                                    } else if (ArchLinkService.active?.shareText(peer.id, shared.orEmpty()) == true) finish()
                                     else failed = true
                                     sending = false
                                 }
-                            }, enabled = !sending) { Text(peer.name) }
+                            }, enabled = !sending && transferPeer == null) { Text(peer.name) }
                         }
                         if (failed) Text(stringResource(R.string.al_share_failed))
                         Button({ finish() }) { Text(stringResource(android.R.string.cancel)) }

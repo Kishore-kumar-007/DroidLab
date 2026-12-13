@@ -47,6 +47,14 @@ internal class ArchTrust(context: Context) {
     val certificate: X509Certificate get() = local.second
     val deviceId: String get() = archCertificateId(certificate)
 
+    suspend fun receiveFiles() = store.data.first()[receiveFilesKey] == "enabled"
+
+    suspend fun setReceiveFiles(enabled: Boolean) {
+        store.edit { prefs ->
+            if (enabled) prefs[receiveFilesKey] = "enabled" else prefs.remove(receiveFilesKey)
+        }
+    }
+
     suspend fun displayName(): String? = store.data.first()[displayNameKey]
 
     suspend fun setDisplayName(name: String?) {
@@ -152,6 +160,7 @@ internal class ArchTrust(context: Context) {
         Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.encoded), Base64.NO_WRAP)
 
     private companion object {
+        val receiveFilesKey = stringPreferencesKey("receive_files")
         val displayNameKey = stringPreferencesKey("display_name")
         const val KEY_ALIAS = "droidlab_archlink_identity_v2"
     }

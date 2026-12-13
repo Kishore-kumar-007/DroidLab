@@ -53,4 +53,18 @@
     <string name="al_received_text">Shared by the desktop</string>
     <string name="al_seek_back">Back 10 seconds</string>
     <string name="al_seek_forward">Forward 10 seconds</string>
+    <string name="al_send_files">Send files</string>
+    <string name="al_receive_setting">Receive paired files in Downloads/DroidLab</string>
+    <string name="al_received_file">File received with ArchLink</string>
+    <string name="al_transfer_progress">%1$s · %2$d of %3$d bytes</string>
+    <string name="al_transfer_failed">Transfer incomplete: %1$s</string>
+    <string name="al_transfer_done">Transfer complete: %1$s</string>
+    <string name="al_open_file">Open file</string>
+    <string name="al_no_opener">No app can open this file.</string>
+    <string name="al_desktop_volume">Desktop output: %1$s · %2$d%%</string>
+    <string name="al_system_down">Desktop volume down</string>
+    <string name="al_system_up">Desktop volume up</string>
+    <string name="al_mute">Mute desktop</string>
+    <string name="al_unmute">Unmute desktop</string>
+    <string name="al_selected_files">Selected files: %1$d</string>
 </resources>

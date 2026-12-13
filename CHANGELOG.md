@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2-alpha (development)
+
+- Add paired file payload channels, document-picker and Share menu sending, Downloads reception, progress and cancellation.
+- Add KDE Connect default desktop system-volume controls separately from MPRIS player volume.
+
 ## 0.6.1-alpha (development stage)
 
 - Add paired text and web-link sharing and a plain-text Android Share target.

@@ -43,12 +43,15 @@ internal data class ArchDeviceCard(
     val players: List<ArchMediaPlayer> = emptyList(),
     val canShareText: Boolean = false,
     val incomingText: String? = null,
+    val sinks: List<ArchSink> = emptyList(),
+    val transfer: ArchTransferState? = null,
 )
 internal data class ArchViewState(
     val status: ArchStatus = ArchStatus.Off,
     val devices: List<ArchDeviceCard> = emptyList(),
     val error: Int? = null,
     val displayName: String = "",
+    val receiveFiles: Boolean = false,
 )
 
 internal class ArchLinkService : Service() {
@@ -58,6 +61,10 @@ internal class ArchLinkService : Service() {
         var timeout: Job? = null
         var battery: ArchMediaUpdate.Battery? = null
         var incomingText: String? = null
+        var sinks = emptyList<ArchSink>()
+        var transfer: ArchTransferState? = null
+        var fileJob: ArchFileTransfer? = null
+        val incomingFiles = ArrayDeque<ArchFileOffer>()
         var listedPlayers = emptySet<String>()
         val players = linkedMapOf<String, ArchMediaPlayer>()
     }
@@ -73,6 +80,7 @@ internal class ArchLinkService : Service() {
     private var registered = false
     private var retryJob: Job? = null
     private var localNetwork: ArchLan? = null
+    private var receiveFiles = false
     private var displayName = "DroidLab"
     private var status = ArchStatus.Starting
     private var error: Int? = null
@@ -90,6 +98,18 @@ internal class ArchLinkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == SEND_FILES) {
+            if (active === this) {
+                val id = intent.getStringExtra("peer")
+                val clip = intent.clipData
+                if (id != null && clip != null && clip.itemCount in 1..32) {
+                    sendFiles(id, (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri })
+                }
+            } else {
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
         if (intent?.action == STOP) autoStartOnOpen = false
         if (intent?.action != START) {
             stopSelf()
@@ -113,6 +133,7 @@ internal class ArchLinkService : Service() {
             try {
                 trust = withContext(Dispatchers.IO) { ArchTrust(applicationContext) }
                 remembered = withContext(Dispatchers.IO) { trust.trustedIds() }
+                receiveFiles = trust.receiveFiles()
                 displayName = trust.displayName() ?: defaultDisplayName()
                 connectivity.registerNetworkCallback(
                     NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -142,7 +163,7 @@ internal class ArchLinkService : Service() {
         retryJob?.cancel()
         transport?.close()
         transport = null
-        links.values.forEach { it.timeout?.cancel() }
+        links.values.forEach { it.timeout?.cancel(); it.fileJob?.cancel() }
         links.clear()
         if (localNetwork == null) {
             status = ArchStatus.NoNetwork
@@ -153,7 +174,8 @@ internal class ArchLinkService : Service() {
         publish()
         val next = ArchTransport(
             applicationContext, trust, displayName,
-            ArchMedia.INCOMING + ArchShare.TYPE, ArchMedia.OUTGOING + ArchShare.TYPE,
+            ArchMedia.INCOMING + setOf(ArchShare.TYPE, ArchSystemVolume.IN),
+            ArchMedia.OUTGOING + setOf(ArchShare.TYPE, ArchSystemVolume.OUT),
             onConnected = { peer ->
                 scope.launch {
                     if (generation != epoch) peer.close() else connected(peer, epoch)
@@ -167,7 +189,7 @@ internal class ArchLinkService : Service() {
             onDisconnected = { peer ->
                 scope.launch {
                     if (generation == epoch && links[peer.id]?.peer === peer) {
-                        links.remove(peer.id)?.timeout?.cancel()
+                        links.remove(peer.id)?.let { it.timeout?.cancel(); it.fileJob?.cancel() }
                         publish()
                         scheduleDiscovery()
                     }
@@ -231,6 +253,7 @@ internal class ArchLinkService : Service() {
 
     private fun refreshFeatures(link: Link) {
         sendFeature(link, ArchMedia.playersRequest())
+        sendFeature(link, ArchSystemVolume.request())
     }
 
     private fun sendFeature(link: Link, packet: ArchPacket?) {
@@ -248,7 +271,20 @@ internal class ArchLinkService : Service() {
             return
         }
         if (!link.paired || packet.type !in peer.outgoingCapabilities) return
+        if (packet.type == ArchSystemVolume.IN) {
+            link.sinks = ArchSystemVolume.update(link.sinks, packet)
+            publish()
+            return
+        }
         if (packet.type == ArchShare.TYPE) {
+            if ("filename" in packet.body) {
+                val offer = ArchFileWire.read(packet) ?: return
+                if (receiveFiles && link.incomingFiles.size < 32) {
+                    link.incomingFiles.addLast(offer)
+                    nextIncoming(link)
+                }
+                return
+            }
             link.incomingText = ArchShare.read(packet) ?: return
             publish()
             return
@@ -375,6 +411,8 @@ internal class ArchLinkService : Service() {
         val link = links[id]
         if (link != null) {
             link.paired = false
+            link.incomingFiles.clear()
+            link.fileJob?.cancel()
             link.timeout?.cancel()
         }
         try {
@@ -419,6 +457,88 @@ internal class ArchLinkService : Service() {
         return withContext(Dispatchers.IO) { link.peer.send(packet) }
     }
 
+    fun allowFileReception(enabled: Boolean) {
+        if (!::trust.isInitialized) return
+        scope.launch {
+            try {
+                trust.setReceiveFiles(enabled)
+                receiveFiles = enabled
+                if (!enabled) links.values.forEach { it.incomingFiles.clear() }
+                publish()
+            } catch (_: java.io.IOException) {
+                error = R.string.al_failed
+                publish()
+            }
+        }
+    }
+
+    fun systemVolume(id: String, percent: Int) {
+        val link = links[id] ?: return
+        val sink = link.sinks.singleOrNull { it.default } ?: return
+        sendFeature(link, ArchSystemVolume.volume(sink, percent))
+    }
+
+    fun muteSystemVolume(id: String) {
+        val link = links[id] ?: return
+        val sink = link.sinks.singleOrNull { it.default } ?: return
+        sendFeature(link, ArchSystemVolume.mute(sink))
+    }
+
+    private fun sendFiles(id: String, uris: List<android.net.Uri>): Boolean {
+        val link = links[id]?.takeIf { it.paired && ArchShare.TYPE in it.peer.incomingCapabilities } ?: return false
+        if (link.fileJob != null || uris.size !in 1..32) return false
+        startFileJob(link) { it.send(uris) }
+        return true
+    }
+
+    fun cancelFiles(id: String) {
+        links[id]?.let {
+            it.incomingFiles.clear()
+            it.fileJob?.cancel()
+        }
+    }
+
+    private fun nextIncoming(link: Link) {
+        if (link.fileJob != null || !link.paired || !receiveFiles) return
+        val offer = link.incomingFiles.removeFirstOrNull() ?: return
+        startFileJob(link) { it.receive(offer) }
+    }
+
+    private fun startFileJob(link: Link, run: (ArchFileTransfer) -> Unit) {
+        val task = ArchFileTransfer(contentResolver, link.peer) { update ->
+            scope.launch {
+                if (links[link.peer.id] === link) {
+                    link.transfer = update
+                    update.received?.let { notifyReceived(it, update.name) }
+                    publish()
+                }
+            }
+        }
+        link.fileJob = task
+        scope.launch {
+            withContext(Dispatchers.IO) { run(task) }
+            if (link.fileJob === task) {
+                link.fileJob = null
+                nextIncoming(link)
+            }
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun notifyReceived(uri: android.net.Uri, name: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return
+        val channel = "archlink_files"
+        manager.createNotificationChannel(NotificationChannel(channel, getString(R.string.al_received_file),
+            NotificationManager.IMPORTANCE_DEFAULT))
+        val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val request = uri.hashCode()
+        val open = PendingIntent.getActivity(this, request, intent, PendingIntent.FLAG_IMMUTABLE)
+        manager.notify("archlink-file", request, NotificationCompat.Builder(this, channel)
+            .setSmallIcon(R.drawable.lab_mark).setContentTitle(getString(R.string.al_received_file))
+            .setContentText(name).setContentIntent(open).setAutoCancel(true).build())
+    }
+
     fun ping(id: String) {
         links[id]?.let { sendFeature(it, ArchMedia.ping()) }
     }
@@ -452,12 +572,12 @@ internal class ArchLinkService : Service() {
                 (link.peer.incomingCapabilities + link.peer.outgoingCapabilities).size,
                 code(link), link.confirmedLocally, link.battery,
                 "kdeconnect.ping" in link.peer.incomingCapabilities, link.players.values.toList(),
-                link.paired && ArchShare.TYPE in link.peer.incomingCapabilities, link.incomingText)
+                link.paired && ArchShare.TYPE in link.peer.incomingCapabilities, link.incomingText, link.sinks, link.transfer)
         }
         val offline = remembered.filterNot { it in links }.sorted().map { id ->
             ArchDeviceCard(id, knownNames[id] ?: id.take(8), false, true)
         }
-        mutable.value = ArchViewState(status, connected + offline, error, displayName)
+        mutable.value = ArchViewState(status, connected + offline, error, displayName, receiveFiles)
     }
 
     private fun startNotification() {
@@ -484,6 +604,7 @@ internal class ArchLinkService : Service() {
         }
         ++generation
         if (registered) connectivity.unregisterNetworkCallback(network)
+        links.values.forEach { it.fileJob?.cancel() }
         scope.cancel()
         transport?.close()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -494,6 +615,7 @@ internal class ArchLinkService : Service() {
 
     companion object {
         private const val START = "com.nammagamingtamil.droidlab.archlink.START"
+        private const val SEND_FILES = "com.nammagamingtamil.droidlab.archlink.SEND_FILES"
         private const val STOP = "com.nammagamingtamil.droidlab.archlink.STOP"
         private const val CHANNEL = "archlink"
         private const val NOTIFICATION = 620
@@ -516,6 +638,21 @@ internal class ArchLinkService : Service() {
                 mutable.value = ArchViewState(ArchStatus.Failed)
             } catch (_: SecurityException) {
                 mutable.value = ArchViewState(ArchStatus.Failed)
+            }
+        }
+
+        fun submitFiles(context: Context, id: String, uris: List<android.net.Uri>): Boolean {
+            if (active == null || uris.size !in 1..32 || uris.any { it.scheme != "content" }) return false
+            val clip = android.content.ClipData.newRawUri("ArchLink", uris.first())
+            uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+            val intent = Intent(context, ArchLinkService::class.java).setAction(SEND_FILES)
+                .putExtra("peer", id).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = clip }
+            return try {
+                context.startService(intent) != null
+            } catch (_: SecurityException) {
+                false
+            } catch (_: IllegalStateException) {
+                false
             }
         }
 

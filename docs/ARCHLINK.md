@@ -55,3 +55,13 @@ The pinned Android subsystem uses annotated plugins, a plugin factory, per-devic
 | `connectivityreport` | Pending. Requires scoped connectivity reporting and privacy review. |
 
 Verification details for this stage are recorded in [PROGRESS.md](PROGRESS.md).
+
+## v0.6.2-alpha stabilization
+
+**Desktop output** is separate from MPRIS player volume. ArchLink requests the KDE Connect System Volume sink list after connecting, uses the desktop's reported default output, and applies subsequent volume, mute, and default-sink updates. System volume controls use the maximum reported by the selected sink. The desktop's actual audio routing remains under KDE Plasma and PipeWire.
+
+**Send files** opens Android's document picker from the paired-device dashboard. ArchLink also accepts file selections from Android's Share menu, including multiple files. In **Settings → Advanced connection settings**, enable **Receive paired files in Downloads/DroidLab** to persist consent for the app-scoped Downloads destination. Android MediaStore assigns collision-free on-disk names. Pending entries are published after a complete copy and deleted on a transfer error or in-app cancellation. A received-file notification requires Android notification consent. The dashboard also offers an Open file action.
+
+The main pinned KDE Connect session carries file names, byte counts and negotiated ports. Separate TLS 1.2 payload connections bind to the selected LAN and require the same certificate as the paired control peer. The sender listens and the receiver connects. Streaming copies check the announced byte count, refuse unsafe filenames, and limit individual files to 4 GiB. A single share can select up to 32 files. Transfers do not modify private app storage on the other device.
+
+The handset and KDE Connect 26.08.3 passed SHA-256 checks in both directions, including batches, duplicate names, an empty file, a Unicode filename and 100 MiB reception. The system Share menu produced a matching desktop file. EasyEffects and the built-in speaker each passed volume up, down, slider and mute; the original default output was restored. See the [verification log](PROGRESS.md) for stability checks and remaining limits.

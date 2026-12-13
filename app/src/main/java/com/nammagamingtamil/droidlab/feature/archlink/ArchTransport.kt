@@ -219,7 +219,7 @@ internal class ArchTransport(
 
             val pinned = trust.isPinned(identity.id, cert)
             val peerAddress = raw.inetAddress.hostAddress ?: return false
-            val peer = ArchPeer(identity, cert, peerAddress, raw, tls, trust, pinned)
+            val peer = ArchPeer(identity, cert, peerAddress, raw, tls, trust, pinned, lan ?: return false)
             synchronized(peers) {
                 if (!running.get()) return false
                 if (peers.size >= maxPeers ||
@@ -319,6 +319,7 @@ internal class ArchPeer internal constructor(
     internal val socket: SSLSocket,
     private val trust: ArchTrust,
     val pairedAtHandshake: Boolean,
+    val lan: ArchLan,
 ) : Closeable {
     val id = identity.id
     val name = identity.name
@@ -340,6 +341,29 @@ internal class ArchPeer internal constructor(
             false
         }
     }
+
+    fun encryptPayload(raw: Socket, client: Boolean): SSLSocket {
+        if (!trust.isPinned(id, certificate) || !lan.allows(raw.inetAddress) ||
+            raw.inetAddress != socket.inetAddress) throw IOException("Payload peer unavailable")
+        val tls = trust.tls(id).socketFactory.createSocket(raw, address, raw.port, true) as SSLSocket
+        try {
+            tls.useClientMode = client
+            tls.enabledProtocols = arrayOf("TLSv1.2")
+            if (!client) tls.needClientAuth = true
+            tls.startHandshake()
+            val peer = tls.session.peerCertificates.singleOrNull() as? X509Certificate
+            if (peer == null || !trust.isPinned(id, peer) ||
+                !java.security.MessageDigest.isEqual(certificate.encoded, peer.encoded)) {
+                throw IOException("Payload certificate mismatch")
+            }
+            return tls
+        } catch (failure: Exception) {
+            tls.closeQuietly()
+            throw failure
+        }
+    }
+
+    fun stillTrusted(): Boolean = !raw.isClosed && trust.isPinned(id, certificate)
 
     // The service can abort a session from the main thread. Closing the TLS
     // wrapper can write close_notify, so its reader thread owns that cleanup.

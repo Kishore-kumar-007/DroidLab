@@ -19,6 +19,10 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -136,8 +140,13 @@ internal fun ArchLinkScreen() {
                 onDismissRequest = { advanced = false },
                 title = { Text(stringResource(R.string.al_advanced)) },
                 text = {
-                    OutlinedTextField(address, { address = it.take(15) }, Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.al_manual)) }, singleLine = true)
+                    Column {
+                        Text(stringResource(R.string.al_receive_setting))
+                        Switch(state.receiveFiles, { ArchLinkService.active?.allowFileReception(it) },
+                            enabled = ArchLinkService.active != null)
+                        OutlinedTextField(address, { address = it.take(15) }, Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.al_manual)) }, singleLine = true)
+                    }
                 },
                 confirmButton = {
                     TextButton({
@@ -186,6 +195,8 @@ private fun ArchCard(card: ArchDeviceCard, expanded: Boolean, onOpen: () -> Unit
             }))
             if (card.paired && expanded) {
                 if (card.reachable) {
+                    ArchDesktopVolume(card)
+                    ArchFileControls(card)
                     card.battery?.let { battery ->
                         battery.percent?.let {
                             Text(stringResource(if (battery.charging == true) R.string.al_battery_charging
@@ -275,5 +286,59 @@ private fun ArchShareControls(card: ArchDeviceCard) {
             }
         }, enabled = !sending && draft.isNotBlank()) { Text(stringResource(R.string.al_send_text)) }
         result?.let { Text(stringResource(it)) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ArchDesktopVolume(card: ArchDeviceCard) {
+    val sink = card.sinks.singleOrNull { it.default } ?: return
+    val actual = ((sink.volume.toLong() * 100 + sink.maximum / 2) / sink.maximum).toInt()
+    var requested by rememberSaveable(sink.name, sink.volume) { mutableStateOf(actual.coerceIn(0, 100).toFloat()) }
+    Text(stringResource(R.string.al_desktop_volume, sink.description, actual))
+    Slider(requested, { requested = it }, valueRange = 0f..100f,
+        onValueChangeFinished = { ArchLinkService.active?.systemVolume(card.id, requested.toInt()) })
+    FlowRow {
+        TextButton({ ArchLinkService.active?.systemVolume(card.id, actual - 5) }) {
+            Text(stringResource(R.string.al_system_down))
+        }
+        TextButton({ ArchLinkService.active?.systemVolume(card.id, actual + 5) }) {
+            Text(stringResource(R.string.al_system_up))
+        }
+        TextButton({ ArchLinkService.active?.muteSystemVolume(card.id) }) {
+            Text(stringResource(if (sink.muted) R.string.al_unmute else R.string.al_mute))
+        }
+    }
+}
+
+@Composable
+private fun ArchFileControls(card: ArchDeviceCard) {
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        if (it.isNotEmpty()) ArchLinkService.submitFiles(context, card.id, it)
+    }
+    if (card.canShareText) TextButton({ picker.launch(arrayOf("*/*")) }, enabled = card.transfer?.running != true) {
+        Text(stringResource(R.string.al_send_files))
+    }
+    card.transfer?.let { transfer ->
+        Text(stringResource(when {
+            transfer.failed -> R.string.al_transfer_failed
+            transfer.running -> R.string.al_transfer_progress
+            else -> R.string.al_transfer_done
+        }, transfer.name, transfer.copied, transfer.size))
+        if (transfer.running) TextButton({ ArchLinkService.active?.cancelFiles(card.id) }) {
+            Text(stringResource(android.R.string.cancel))
+        }
+        transfer.received?.let { uri ->
+            TextButton({
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                try {
+                    context.startActivity(intent)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(context, R.string.al_no_opener, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) { Text(stringResource(R.string.al_open_file)) }
+        }
     }
 }

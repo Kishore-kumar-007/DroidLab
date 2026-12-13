@@ -30,3 +30,8 @@ identified in the adapted files. The modifications adapt packet framing,
 pairing verification, and text and URL share packets to DroidLab.
 The adapted files select GPL-3.0-only from the upstream license alternatives.
 https://github.com/KDE/kdeconnect-android/tree/bd357fe922c3a8578d7277369a4b682ed5e3280b
+
+ArchLink v0.6.2-alpha also adapts the Android KDE Connect LAN payload and share
+formats by Albert Vaca Cintora (2014, 2026), the file receive job by Erik
+Duisters (2018), and the system-volume protocol by Nicolas Fella (2018).
+The adaptations select GPL-3.0-only from the upstream license alternatives.

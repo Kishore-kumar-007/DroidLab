@@ -43,4 +43,14 @@
     <string name="al_next">Next</string>
     <string name="al_volume_down">Volume down</string>
     <string name="al_volume_up">Volume up</string>
+    <string name="al_device_name">Device display name</string>
+    <string name="al_apply_name">Save name</string>
+    <string name="al_send_text">Share with ArchLink</string>
+    <string name="al_share_text_hint">Text or web link</string>
+    <string name="al_share_sent">Sent to the desktop connection.</string>
+    <string name="al_share_failed">Could not send. Check the desktop connection.</string>
+    <string name="al_no_share_peers">No paired desktop with sharing is reachable.</string>
+    <string name="al_received_text">Shared by the desktop</string>
+    <string name="al_seek_back">Back 10 seconds</string>
+    <string name="al_seek_forward">Forward 10 seconds</string>
 </resources>

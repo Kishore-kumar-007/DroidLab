@@ -22,6 +22,9 @@ internal data class ArchMediaPlayer(
     val canPlay: Boolean = false,
     val canPause: Boolean = false,
     val canNext: Boolean = false,
+    val position: Long? = null,
+    val length: Long? = null,
+    val canSeek: Boolean = false,
     val canPrevious: Boolean = false,
 ) {
     fun apply(patch: ArchMediaPatch): ArchMediaPlayer {
@@ -35,6 +38,9 @@ internal data class ArchMediaPlayer(
             canPause = patch.canPause ?: canPause,
             canNext = patch.canNext ?: canNext,
             canPrevious = patch.canPrevious ?: canPrevious,
+            position = patch.position ?: position,
+            length = patch.length ?: length,
+            canSeek = patch.canSeek ?: canSeek,
         )
     }
 
@@ -57,6 +63,9 @@ internal data class ArchMediaPatch(
     val canPause: Boolean?,
     val canNext: Boolean?,
     val canPrevious: Boolean?,
+    val position: Long? = null,
+    val length: Long? = null,
+    val canSeek: Boolean? = null,
 )
 
 internal sealed interface ArchMediaUpdate {
@@ -95,6 +104,14 @@ internal object ArchMedia {
         if (validPlayerId(player.id) && player.volume?.let { it in 0..100 } == true && percent in 0..100) {
             ArchPacket(REQUEST, mapOf("player" to player.id, "setVolume" to percent))
         } else null
+
+    fun seek(player: ArchMediaPlayer, delta: Long): ArchPacket? {
+        val position = player.position ?: return null
+        val length = player.length ?: return null
+        if (!player.canSeek || !validPlayerId(player.id) || delta !in -10_000L..10_000L) return null
+        return ArchPacket(REQUEST, mapOf("player" to player.id,
+            "SetPosition" to (position + delta).coerceIn(0, length)))
+    }
 
     fun decode(packet: ArchPacket): ArchMediaUpdate? {
         // This controller only consumes small JSON metadata packets. Album-art payloads have a
@@ -143,6 +160,9 @@ internal object ArchMedia {
             canPause = body["canPause"] as? Boolean,
             canNext = body["canGoNext"] as? Boolean,
             canPrevious = body["canGoPrevious"] as? Boolean,
+            position = body["pos"].asExactLong()?.takeIf { it in 0..Int.MAX_VALUE.toLong() },
+            length = body["length"].asExactLong()?.takeIf { it in 0..Int.MAX_VALUE.toLong() },
+            canSeek = body["canSeek"] as? Boolean,
         )
         return ArchMediaUpdate.Player(patch)
     }

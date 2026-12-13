@@ -41,11 +41,14 @@ internal data class ArchDeviceCard(
     val battery: ArchMediaUpdate.Battery? = null,
     val canPing: Boolean = false,
     val players: List<ArchMediaPlayer> = emptyList(),
+    val canShareText: Boolean = false,
+    val incomingText: String? = null,
 )
 internal data class ArchViewState(
     val status: ArchStatus = ArchStatus.Off,
     val devices: List<ArchDeviceCard> = emptyList(),
     val error: Int? = null,
+    val displayName: String = "",
 )
 
 internal class ArchLinkService : Service() {
@@ -54,6 +57,7 @@ internal class ArchLinkService : Service() {
         var confirmedLocally = false
         var timeout: Job? = null
         var battery: ArchMediaUpdate.Battery? = null
+        var incomingText: String? = null
         var listedPlayers = emptySet<String>()
         val players = linkedMapOf<String, ArchMediaPlayer>()
     }
@@ -69,6 +73,7 @@ internal class ArchLinkService : Service() {
     private var registered = false
     private var retryJob: Job? = null
     private var localNetwork: ArchLan? = null
+    private var displayName = "DroidLab"
     private var status = ArchStatus.Starting
     private var error: Int? = null
     private val network = object : ConnectivityManager.NetworkCallback() {
@@ -108,6 +113,7 @@ internal class ArchLinkService : Service() {
             try {
                 trust = withContext(Dispatchers.IO) { ArchTrust(applicationContext) }
                 remembered = withContext(Dispatchers.IO) { trust.trustedIds() }
+                displayName = trust.displayName() ?: defaultDisplayName()
                 connectivity.registerNetworkCallback(
                     NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                         .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET).build(), network,
@@ -146,8 +152,8 @@ internal class ArchLinkService : Service() {
         status = ArchStatus.Starting
         publish()
         val next = ArchTransport(
-            applicationContext, trust, "DroidLab",
-            ArchMedia.INCOMING, ArchMedia.OUTGOING,
+            applicationContext, trust, displayName,
+            ArchMedia.INCOMING + ArchShare.TYPE, ArchMedia.OUTGOING + ArchShare.TYPE,
             onConnected = { peer ->
                 scope.launch {
                     if (generation != epoch) peer.close() else connected(peer, epoch)
@@ -241,7 +247,13 @@ internal class ArchLinkService : Service() {
             publish()
             return
         }
-        if (!link.paired || packet.type !in peer.outgoingCapabilities || packet.type !in ArchMedia.INCOMING) return
+        if (!link.paired || packet.type !in peer.outgoingCapabilities) return
+        if (packet.type == ArchShare.TYPE) {
+            link.incomingText = ArchShare.read(packet) ?: return
+            publish()
+            return
+        }
+        if (packet.type !in ArchMedia.INCOMING) return
         when (val update = ArchMedia.decode(packet)) {
             is ArchMediaUpdate.Battery -> link.battery = update
             is ArchMediaUpdate.Ping -> error = R.string.al_ping_received
@@ -381,6 +393,32 @@ internal class ArchLinkService : Service() {
         }
     }
 
+    private fun defaultDisplayName(): String =
+        android.provider.Settings.Global.getString(contentResolver, "device_name")
+            ?.trim()?.filterNot(Char::isISOControl)?.take(64)?.takeIf(String::isNotBlank) ?: "DroidLab"
+
+    fun rename(raw: String) {
+        if (!::trust.isInitialized) return
+        val name = raw.trim().take(64)
+        if (name.any(Char::isISOControl)) return
+        scope.launch {
+            try {
+                trust.setDisplayName(name.ifBlank { null })
+                displayName = name.ifBlank { defaultDisplayName() }
+                startTransport()
+            } catch (_: java.io.IOException) {
+                error = R.string.al_failed
+                publish()
+            }
+        }
+    }
+
+    suspend fun shareText(id: String, text: String): Boolean {
+        val link = links[id]?.takeIf { it.paired && ArchShare.TYPE in it.peer.incomingCapabilities } ?: return false
+        val packet = ArchShare.packet(text) ?: return false
+        return withContext(Dispatchers.IO) { link.peer.send(packet) }
+    }
+
     fun ping(id: String) {
         links[id]?.let { sendFeature(it, ArchMedia.ping()) }
     }
@@ -389,6 +427,12 @@ internal class ArchLinkService : Service() {
         val link = links[id] ?: return
         val target = link.players[player] ?: return
         sendFeature(link, ArchMedia.action(target, action))
+    }
+
+    fun seek(id: String, player: String, deltaMillis: Long) {
+        val link = links[id] ?: return
+        val target = link.players[player] ?: return
+        sendFeature(link, ArchMedia.seek(target, deltaMillis))
     }
 
     fun volume(id: String, player: String, percent: Int) {
@@ -407,12 +451,13 @@ internal class ArchLinkService : Service() {
             ArchDeviceCard(link.peer.id, link.peer.name, true, link.paired,
                 (link.peer.incomingCapabilities + link.peer.outgoingCapabilities).size,
                 code(link), link.confirmedLocally, link.battery,
-                "kdeconnect.ping" in link.peer.incomingCapabilities, link.players.values.toList())
+                "kdeconnect.ping" in link.peer.incomingCapabilities, link.players.values.toList(),
+                link.paired && ArchShare.TYPE in link.peer.incomingCapabilities, link.incomingText)
         }
         val offline = remembered.filterNot { it in links }.sorted().map { id ->
             ArchDeviceCard(id, knownNames[id] ?: id.take(8), false, true)
         }
-        mutable.value = ArchViewState(status, connected + offline, error)
+        mutable.value = ArchViewState(status, connected + offline, error, displayName)
     }
 
     private fun startNotification() {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1-alpha (development stage)
+
+- Add paired text and web-link sharing and a plain-text Android Share target.
+- Add configurable device display names while retaining the existing certificate identity and pins.
+- Add seek controls for desktop media sessions that expose a seekable timeline.
+
 ## 0.6.0-alpha (development branch)
 
 - Add the ArchLink KDE Connect v8 LAN foundation with certificate validation and a pairing-code flow, persistent trust and a user-started local service.

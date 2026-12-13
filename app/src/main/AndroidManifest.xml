@@ -28,6 +28,16 @@
         android:fullBackupContent="false"
         android:allowBackup="false"
         android:supportsRtl="true">
+        <activity
+            android:name=".feature.archlink.ArchShareActivity"
+            android:exported="true"
+            android:label="@string/al_send_text">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+        </activity>
         <activity android:name=".app.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

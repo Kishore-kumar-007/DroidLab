@@ -16,3 +16,7 @@ Get the source bundle from the [v0.5.1-alpha prerelease](https://github.com/Kish
 4. The build produces `app/build/outputs/apk/debug/app-debug.apk`. You can build and install a modified APK using your own Android debug signing key. Android requires the same signer for an in-place update of an existing install. To keep both versions, assign your modified build a separate application ID before building. Release signing material and private runtime data are outside the source bundle.
 
 AudioScope's modified QuickBuds code is present in the tagged tree. The original QuickBuds source remains available at [v6.5.1 commit 3f8e25c](https://github.com/spizganed/QuickBuds/tree/3f8e25c1fc953fd3683fa88a00d6a5ba7d28bf08). See the [modification notice](../NOTICE), [GPL text](../LICENSE) and [third-party inventory](THIRD_PARTY.md).
+
+## ArchLink development builds
+
+For any future distributed ArchLink APK, provide the exact corresponding DroidLab source tree and build instructions for that APK, pinned native source, dependency notices, and the license and modification notices for the adapted KDE code. The modified packet, pairing and text-share code is in the ArchLink feature package. The original versions are available at [KDE Connect Android v1.37.6](https://github.com/KDE/kdeconnect-android/tree/bd357fe922c3a8578d7277369a4b682ed5e3280b). This development stage has no release bundle.

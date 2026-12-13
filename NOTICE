@@ -22,3 +22,11 @@ app/src/main/java/com/nammagamingtamil/droidlab/feature/audioscope.
 FileLab links selected libarchive 3.8.11 readers. Its upstream notices are in
 app/src/main/assets/licenses/libarchive-3.8.11.txt. See docs/THIRD_PARTY.md
 for the dependency inventory and docs/CORRESPONDING_SOURCE.md for build inputs.
+
+ArchLink includes modified portions of KDE Connect Android v1.37.6,
+commit bd357fe922c3a8578d7277369a4b682ed5e3280b.
+Copyright (C) 2014, 2023, 2026 Albert Vaca Cintora and the upstream contributors
+identified in the adapted files. The modifications adapt packet framing,
+pairing verification, and text and URL share packets to DroidLab.
+The adapted files select GPL-3.0-only from the upstream license alternatives.
+https://github.com/KDE/kdeconnect-android/tree/bd357fe922c3a8578d7277369a4b682ed5e3280b

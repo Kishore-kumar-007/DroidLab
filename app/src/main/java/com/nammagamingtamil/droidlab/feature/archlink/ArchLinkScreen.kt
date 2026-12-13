@@ -21,6 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.text.selection.SelectionContainer
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,6 +44,8 @@ internal fun ArchLinkScreen() {
     val state by ArchLinkService.state.collectAsStateWithLifecycle()
     LaunchedEffect(context) { ArchLinkService.startOnOpen(context) }
     var address by rememberSaveable { mutableStateOf("") }
+    var rename by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
     var settings by rememberSaveable { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -79,6 +84,11 @@ internal fun ArchLinkScreen() {
                                 advanced = true
                             })
                             if (ArchLinkService.active != null) {
+                                DropdownMenuItem({ Text(stringResource(R.string.al_device_name)) }, {
+                                    settings = false
+                                    name = state.displayName
+                                    rename = true
+                                })
                                 DropdownMenuItem({ Text(stringResource(R.string.al_stop)) }, {
                                     settings = false
                                     ArchLinkService.stop(context)
@@ -103,6 +113,23 @@ internal fun ArchLinkScreen() {
                     ArchLinkService.active?.requestPair(card.id)
                 }, onUnpair = {})
             }
+        }
+        if (rename) {
+            AlertDialog(
+                onDismissRequest = { rename = false },
+                title = { Text(stringResource(R.string.al_device_name)) },
+                text = {
+                    OutlinedTextField(name, { name = it.take(64) }, singleLine = true,
+                        label = { Text(stringResource(R.string.al_device_name)) })
+                },
+                confirmButton = { TextButton({
+                    ArchLinkService.active?.rename(name)
+                    rename = false
+                }) { Text(stringResource(R.string.al_apply_name)) } },
+                dismissButton = {
+                    TextButton({ rename = false }) { Text(stringResource(android.R.string.cancel)) }
+                },
+            )
         }
         if (advanced) {
             AlertDialog(
@@ -168,6 +195,7 @@ private fun ArchCard(card: ArchDeviceCard, expanded: Boolean, onOpen: () -> Unit
                     if (card.canPing) TextButton({ ArchLinkService.active?.ping(card.id) }) {
                         Text(stringResource(R.string.al_ping))
                     }
+                    if (card.canShareText || card.incomingText != null) ArchShareControls(card)
                     card.players.forEach { player -> MediaPlayerCard(card.id, player) }
                 }
                 TextButton(onUnpair) { Text(stringResource(R.string.al_unpair)) }
@@ -207,11 +235,45 @@ private fun MediaPlayerCard(id: String, player: ArchMediaPlayer) {
                 Text(stringResource(title))
             }
         }
+        if (player.canSeek && player.position != null && player.length != null) {
+            TextButton({ ArchLinkService.active?.seek(id, player.id, -10_000) }) {
+                Text(stringResource(R.string.al_seek_back))
+            }
+            TextButton({ ArchLinkService.active?.seek(id, player.id, 10_000) }) {
+                Text(stringResource(R.string.al_seek_forward))
+            }
+        }
         player.volume?.let { level ->
             TextButton({ ArchLinkService.active?.volume(id, player.id, (level - 5).coerceAtLeast(0)) },
                 enabled = level > 0) { Text(stringResource(R.string.al_volume_down)) }
             TextButton({ ArchLinkService.active?.volume(id, player.id, (level + 5).coerceAtMost(100)) },
                 enabled = level < 100) { Text(stringResource(R.string.al_volume_up)) }
         }
+    }
+}
+
+@Composable
+private fun ArchShareControls(card: ArchDeviceCard) {
+    var draft by rememberSaveable(card.id) { mutableStateOf("") }
+    var result by rememberSaveable(card.id) { mutableStateOf<Int?>(null) }
+    var sending by rememberSaveable(card.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    card.incomingText?.let { shared ->
+        Text(stringResource(R.string.al_received_text))
+        SelectionContainer { Text(shared) }
+    }
+    if (card.canShareText) {
+        OutlinedTextField(draft, { draft = it.take(ArchShare.MAX_TEXT) }, Modifier.fillMaxWidth(),
+            minLines = 1, maxLines = 3, label = { Text(stringResource(R.string.al_share_text_hint)) })
+        TextButton({
+            sending = true
+            scope.launch {
+                val sent = ArchLinkService.active?.shareText(card.id, draft) == true
+                if (sent) draft = ""
+                result = if (sent) R.string.al_share_sent else R.string.al_share_failed
+                sending = false
+            }
+        }, enabled = !sending && draft.isNotBlank()) { Text(stringResource(R.string.al_send_text)) }
+        result?.let { Text(stringResource(it)) }
     }
 }

@@ -23,3 +23,35 @@ The foundation includes LAN discovery, manual address discovery, pairing, rememb
 ## Verification
 
 The physical handset and KDE Connect 26.08.3 desktop exchanged LAN discovery and TCP identities over the handset hotspot. The original build failed with `SSLHandshakeException` and a native ECDSA signing error. An otherwise unchanged transport completed mutual TLS and accepted the encrypted identity after authorizing prehashed ECDSA signing. This confirms the cause of the original handshake failure. With the final build, opening ArchLink discovered the real desktop on the handset hotspot without a manually entered address. Both pairing directions completed, trust survived relaunch, and a desktop ping appeared on the phone. Android Play and Pause changed the state of a synthetic MPRIS player running on the desktop. Explicit stop, re-enable and unpair were verified without a DroidLab process restart. AudioScope and A2DP playback remained active across explicit ArchLink stop. Physical network loss, ordinary shared Wi-Fi and isolated DNS-SD-only discovery remain open checks. See [PROGRESS.md](PROGRESS.md) for build and handset results and [HANDOFF.md](HANDOFF.md) for the current branch and next tests.
+
+## v0.6.1-alpha integration stage
+
+Open a paired device to send text or an HTTP(S) URL, read the latest text sent by that desktop, or control a reported MPRIS session. Android's Share menu accepts plain text via **Share with ArchLink** and requires a destination tap. Incoming text and URLs are shown in memory for the connected peer. Incoming links never open automatically on Android. File payloads are rejected at this stage. KDE Connect uses the same capability string for text and files, so its desktop UI can still offer to send a file.
+
+**Settings → Device display name** changes the advertised label without changing the Keystore identity or pairing pins. The default uses Android's device name when present. The original KDE Connect Android package was present with its own service. The desktop had a separate remembered phone record and a reachable DroidLab record. Pair and verify DroidLab independently, then unpair or disable the original client yourself if desired after feature parity is verified.
+
+The pinned Android subsystem uses annotated plugins, a plugin factory, per-device lifecycle and capability negotiation. Share file jobs depend on the upstream device link's separate TLS payload channels, URI grants and persistent receive jobs. The current port retains verified ArchLink identity and transport and adapts the plugin packet and lifecycle boundaries in stages. The share text and URL packet logic comes from the pinned `SharePlugin.kt`. MPRIS seek uses the pinned `MprisPlugin.kt` fields and millisecond units. No Kotlin, SDK or dependency upgrade is required for this stage.
+
+### Pinned Android plugin inventory
+
+“Pending” below means missing or awaiting hardware verification. Features without a working implementation have no DroidLab control or advertised dedicated capability.
+
+| Upstream plugin | ArchLink status |
+| --- | --- |
+| `ping` | Implemented. Desktop-to-handset ping verified on the ArchLink connection checkpoint. |
+| `battery` | Partial. Desktop readings can be displayed when supplied. Phone reporting and physical battery verification are pending. |
+| `mpris` | Partial. Play and Pause verified on the connection checkpoint. Seek and volume verified on the v0.6.1 stage against a synthetic desktop player. Previous and next require physical verification. |
+| `share` | Partial. Desktop-to-handset text and HTTP(S) URLs verified. Android plain-text Share target registered and opened with a synthetic payload. Bidirectional files, batching and cancellation require authenticated payload channels and authorized storage. |
+| `clipboard` | Pending. Needs explicit foreground exchange and Android clipboard restrictions. |
+| `mousepad`, `remotekeyboard` | Pending. Needs upstream input packet and UI adaptation. |
+| `presenter` | Pending. Needs a scoped presentation control screen and desktop verification. |
+| `notifications`, `receivenotifications` | Pending. Needs NotiFlow policy, loop prevention and consent for each peer. |
+| `runcommand` | Pending. Needs the desktop's approved command list and explicit execution controls. |
+| `findmyphone`, `findremotedevice` | Pending. Needs device opt-in and audible-action controls. |
+| `sftp` | Pending. Requires constrained filesystem grants, compatible SFTP server lifecycle and licensing review. |
+| `sms`, `telephony`, `contacts` | Pending. Requires individual opt-in and applicable Android platform permissions. |
+| `mousereceiver`, `inputdevicesreceiver`, `remotekeyboardime`, `digitizer` | Pending. Requires Android input architecture, with separate consent for any accessibility service or input method. |
+| `mprisreceiver`, `systemvolume` | Pending. Requires phone media or desktop system-volume integration and dedicated verification. |
+| `connectivityreport` | Pending. Requires scoped connectivity reporting and privacy review. |
+
+Verification details for this stage are recorded in [PROGRESS.md](PROGRESS.md).

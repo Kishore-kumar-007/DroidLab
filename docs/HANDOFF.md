@@ -80,3 +80,8 @@ Inspect APK signing/metadata before any owner-approved handset install:
 3. **Cache & signing safety:** Keep `.local/`, `*.keystore`, APKs, databases, credentials, and device serials out of Git. Never install an APK signed with a different debug certificate (`~/.android/debug.keystore` differs from the project `.local/android/debug.keystore`).
 4. **Approval gates (`AGENTS.md`):** Do not run `sudo`, install system packages, download external artifacts, install APKs onto the phone, commit, or push to GitHub without explicit owner approval.
 5. **Handoff discipline:** Before ending a session, update `docs/PROGRESS.md` with exact commands, observed test/lint/APK results, blockers, and next steps, and refresh `docs/HANDOFF.md` if branch, release, or issue state changed.
+
+
+## v0.6.1-alpha integration stage
+
+Recovery checkpoint `1425dab` preserves the verified connection foundation. The current stage adapts the upstream text/URL share packets and MPRIS seek. Continue with authenticated payload channels and FileLab storage grants, remote input, and NotiFlow forwarding with per-peer opt-in. See the full [upstream plugin inventory](ARCHLINK.md#pinned-android-plugin-inventory) and [physical verification log](PROGRESS.md).

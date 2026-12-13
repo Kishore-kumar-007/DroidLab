@@ -123,7 +123,7 @@ internal class ArchTrust(context: Context) {
             manager.initialize(
                 KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
                     .setAlgorithmParameterSpec(java.security.spec.ECGenParameterSpec("secp256r1"))
-                    .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                    .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
                     .setCertificateSubject(X500Principal("CN=$deviceId"))
                     .setCertificateSerialNumber(BigInteger.ONE)
                     .setCertificateNotBefore(Date(now - day))
@@ -144,7 +144,7 @@ internal class ArchTrust(context: Context) {
         Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.encoded), Base64.NO_WRAP)
 
     private companion object {
-        const val KEY_ALIAS = "droidlab_archlink_identity_v1"
+        const val KEY_ALIAS = "droidlab_archlink_identity_v2"
     }
 }
 

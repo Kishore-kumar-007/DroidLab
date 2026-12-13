@@ -19,6 +19,14 @@ class ArchProtocolTest {
         assertNull(ArchIdentity.parse(identity.copy(tcpPort = 80).packet(discovery = true), discovery = true))
     }
 
+    @Test fun discoveryHintsStayOnTheSelectedPrivateSubnet() {
+        val local = parseArchAddress("10.42.0.1")!!
+        assertTrue(isArchLanPeer(local, 24, parseArchAddress("10.42.0.22")!!))
+        for (address in listOf("10.42.0.0", "10.42.0.1", "10.42.0.255", "10.42.1.22", "8.8.8.8")) {
+            assertFalse(address, isArchLanPeer(local, 24, parseArchAddress(address)!!))
+        }
+    }
+
     @Test fun rejectInvalidPacketFramingAndDuplicateIdentityFields() {
         val invalid = listOf(
             """{"id":1,"type":"kdeconnect.identity","body":{"deviceId":"a","deviceId":"b"}}""",

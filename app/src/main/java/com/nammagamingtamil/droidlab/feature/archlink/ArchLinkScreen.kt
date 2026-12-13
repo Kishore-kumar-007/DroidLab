@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -17,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,7 +39,11 @@ import com.nammagamingtamil.droidlab.R
 internal fun ArchLinkScreen() {
     val context = LocalContext.current
     val state by ArchLinkService.state.collectAsStateWithLifecycle()
+    LaunchedEffect(context) { ArchLinkService.startOnOpen(context) }
     var address by rememberSaveable { mutableStateOf("") }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     var removeId by rememberSaveable { mutableStateOf<String?>(null) }
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.4f
@@ -57,28 +65,65 @@ internal fun ArchLinkScreen() {
                 Text(stringResource(message))
                 state.error?.let { Text(stringResource(it)) }
                 FlowRow {
-                    if (state.status == ArchStatus.Off ||
-                        (state.status == ArchStatus.Failed && ArchLinkService.active == null)) {
-                        Button({ ArchLinkService.start(context) }) { Text(stringResource(R.string.al_start)) }
-                    } else {
-                        TextButton({ ArchLinkService.stop(context) }) { Text(stringResource(R.string.al_stop)) }
-                        TextButton({ ArchLinkService.active?.discover(null) }, enabled = state.status != ArchStatus.Starting) {
-                            Text(stringResource(R.string.al_discover))
+                    TextButton({
+                        if (ArchLinkService.active == null) ArchLinkService.start(context)
+                        else ArchLinkService.active?.discover(null)
+                    }, enabled = state.status != ArchStatus.Starting) {
+                        Text(stringResource(R.string.al_discover))
+                    }
+                    Box {
+                        TextButton({ settings = true }) { Text(stringResource(R.string.al_settings)) }
+                        DropdownMenu(settings, { settings = false }) {
+                            DropdownMenuItem({ Text(stringResource(R.string.al_advanced)) }, {
+                                settings = false
+                                advanced = true
+                            })
+                            if (ArchLinkService.active != null) {
+                                DropdownMenuItem({ Text(stringResource(R.string.al_stop)) }, {
+                                    settings = false
+                                    ArchLinkService.stop(context)
+                                })
+                            }
                         }
                     }
                 }
-                if (state.status == ArchStatus.Running) {
+            }
+            item { Text(stringResource(R.string.al_trusted), style = MaterialTheme.typography.titleMedium) }
+            items(state.devices.filter { it.paired }, key = { it.id }) { card ->
+                ArchCard(card, expanded = expandedId == card.id, onOpen = {
+                    expandedId = if (expandedId == card.id) null else card.id
+                }, onUnpair = { removeId = card.id })
+            }
+            item { Text(stringResource(R.string.al_available), style = MaterialTheme.typography.titleMedium) }
+            if (state.devices.none { !it.paired && it.reachable }) {
+                item { Text(stringResource(R.string.al_no_devices)) }
+            }
+            items(state.devices.filter { !it.paired && it.reachable }, key = { it.id }) { card ->
+                ArchCard(card, expanded = false, onOpen = {
+                    ArchLinkService.active?.requestPair(card.id)
+                }, onUnpair = {})
+            }
+        }
+        if (advanced) {
+            AlertDialog(
+                onDismissRequest = { advanced = false },
+                title = { Text(stringResource(R.string.al_advanced)) },
+                text = {
                     OutlinedTextField(address, { address = it.take(15) }, Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.al_manual)) }, singleLine = true)
-                    TextButton({ ArchLinkService.active?.discover(address.trim()) }, enabled = address.isNotBlank()) {
+                },
+                confirmButton = {
+                    TextButton({
+                        ArchLinkService.active?.discover(address.trim())
+                        advanced = false
+                    }, enabled = address.isNotBlank() && state.status == ArchStatus.Running) {
                         Text(stringResource(R.string.al_probe))
                     }
-                    if (state.devices.none { it.reachable }) Text(stringResource(R.string.al_no_devices))
-                }
-            }
-            items(state.devices, key = { it.id }) { card ->
-                ArchCard(card, onUnpair = { removeId = card.id })
-            }
+                },
+                dismissButton = {
+                    TextButton({ advanced = false }) { Text(stringResource(android.R.string.cancel)) }
+                },
+            )
         }
         state.devices.firstOrNull { it.id == removeId }?.let { card ->
             AlertDialog(
@@ -99,18 +144,21 @@ internal fun ArchLinkScreen() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ArchCard(card: ArchDeviceCard, onUnpair: () -> Unit) {
+private fun ArchCard(card: ArchDeviceCard, expanded: Boolean, onOpen: () -> Unit, onUnpair: () -> Unit) {
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(card.name, style = MaterialTheme.typography.titleMedium)
+            if (card.code == null) {
+                TextButton(onOpen) { Text(card.name, style = MaterialTheme.typography.titleMedium) }
+            } else {
+                Text(card.name, style = MaterialTheme.typography.titleMedium)
+            }
             Text(stringResource(when {
                 !card.reachable -> R.string.al_offline
                 card.paired -> R.string.al_paired
                 else -> R.string.al_unpaired
             }))
-            if (card.paired) {
+            if (card.paired && expanded) {
                 if (card.reachable) {
-                    Text(stringResource(R.string.al_capabilities, card.capabilities))
                     card.battery?.let { battery ->
                         battery.percent?.let {
                             Text(stringResource(if (battery.charging == true) R.string.al_battery_charging
@@ -137,8 +185,6 @@ private fun ArchCard(card: ArchDeviceCard, onUnpair: () -> Unit) {
                 TextButton({ ArchLinkService.active?.cancelPair(card.id) }) {
                     Text(stringResource(R.string.al_reject))
                 }
-            } else if (card.reachable) {
-                Button({ ArchLinkService.active?.requestPair(card.id) }) { Text(stringResource(R.string.al_pair)) }
             }
         }
     }

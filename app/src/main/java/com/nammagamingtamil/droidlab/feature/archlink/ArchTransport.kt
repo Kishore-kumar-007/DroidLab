@@ -46,11 +46,15 @@ internal class ArchTransport(
     private val onDisconnected: (ArchPeer) -> Unit,
 ) : Closeable {
     private val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+    private val mdns = ArchMdns(context.applicationContext) { address ->
+        discover(address.hostAddress)
+    }
     private val running = AtomicBoolean()
     private val workers = ThreadPoolExecutor(4, 4, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(8))
     private val receivers = ThreadPoolExecutor(0, maxPeers + 4, 10, TimeUnit.SECONDS, SynchronousQueue())
     private val rawSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val peers = ConcurrentHashMap<String, ArchPeer>()
+    private val handshakes = ConcurrentHashMap.newKeySet<String>()
     // Bounded LAN flood control. Only the discovery thread touches these entries.
     private val lastAttempt = linkedMapOf<InetAddress, Long>()
     @Volatile private var lan: ArchLan? = null
@@ -74,6 +78,7 @@ internal class ArchTransport(
             lan = selected
             thread(name = "archlink-discovery", isDaemon = true) { listenUdp(datagrams, selected) }
             thread(name = "archlink-accept", isDaemon = true) { listenTcp(tcp, selected) }
+            mdns.announce(myIdentity(), tcp.localPort, selected.network)
             discover()
         } catch (failure: Exception) {
             close()
@@ -85,6 +90,7 @@ internal class ArchTransport(
     fun discover(address: String? = null): Boolean {
         val local = lan ?: return false
         val port = server?.localPort ?: return false
+        if (address == null) mdns.refresh(trust.deviceId)
         val target = if (address == null) local.broadcast else parseArchAddress(address)?.takeIf(local::allows) ?: return false
         return submit {
             if (!running.get()) return@submit
@@ -178,8 +184,16 @@ internal class ArchTransport(
     /** KDE Connect inverts the TCP roles when upgrading to mutual TLS. */
     private fun promote(raw: Socket, announced: ArchIdentity, tlsClient: Boolean): Boolean {
         if (announced.protocol != 8 || announced.id == trust.deviceId) return false
-        val preferred = tlsClient == (trust.deviceId < announced.id)
-        if (peers[announced.id]?.let { it.preferred || !preferred } == true) return false
+        if (!handshakes.add(announced.id)) return false
+        try {
+            if (peers.containsKey(announced.id)) return false
+            return establishTls(raw, announced, tlsClient)
+        } finally {
+            handshakes.remove(announced.id)
+        }
+    }
+
+    private fun establishTls(raw: Socket, announced: ArchIdentity, tlsClient: Boolean): Boolean {
         raw.soTimeout = handshakeDeadline
         raw.tcpNoDelay = true
         raw.keepAlive = true
@@ -205,15 +219,12 @@ internal class ArchTransport(
 
             val pinned = trust.isPinned(identity.id, cert)
             val peerAddress = raw.inetAddress.hostAddress ?: return false
-            val peer = ArchPeer(identity, cert, peerAddress, tls, trust, pinned, preferred)
+            val peer = ArchPeer(identity, cert, peerAddress, raw, tls, trust, pinned)
             synchronized(peers) {
                 if (!running.get()) return false
-                val old = peers[identity.id]
-                if (old != null && (old.preferred || !preferred)) return false
-                if (old == null && (peers.size >= maxPeers ||
-                    (!pinned && peers.values.count { !trust.isPinned(it.id, it.certificate) } >= maxUnpaired))) return false
+                if (peers.size >= maxPeers ||
+                    (!pinned && peers.values.count { !trust.isPinned(it.id, it.certificate) } >= maxUnpaired)) return false
                 peers[identity.id] = peer
-                old?.close()
             }
             // Until explicitly paired, a peer has a short read deadline and can only exchange pair packets.
             tls.soTimeout = if (pinned) 0 else 45_000
@@ -244,16 +255,17 @@ internal class ArchTransport(
                 val packet = readArchPacket(input) ?: break
                 if (packet.type == "kdeconnect.pair" || trust.isPinned(peer.id, peer.certificate)) {
                     onPacket(peer, packet)
-                } else {
-                    break
                 }
+                // The desktop can send plugin frames immediately after accepting pairing.
+                // Quarantine them until the service has persisted the verified certificate.
             }
-        } catch (_: Exception) {
-            // Network loss, invalid frames and failed peer policy close only this connection.
+        } catch (failure: Exception) {
+            trace("Peer stream ended: ${failure.javaClass.simpleName}")
         } finally {
             val wasCurrent = peers.remove(peer.id, peer)
             rawSockets.remove(raw)
             peer.close()
+            peer.socket.closeQuietly()
             if (wasCurrent) onDisconnected(peer)
         }
     }
@@ -274,6 +286,7 @@ internal class ArchTransport(
     @Synchronized
     override fun close() {
         running.set(false)
+        mdns.close()
         udp?.close()
         server?.closeQuietly()
         peers.values.forEach(ArchPeer::close)
@@ -302,10 +315,10 @@ internal class ArchPeer internal constructor(
     identity: ArchIdentity,
     val certificate: X509Certificate,
     val address: String,
+    private val raw: Socket,
     internal val socket: SSLSocket,
     private val trust: ArchTrust,
     val pairedAtHandshake: Boolean,
-    internal val preferred: Boolean,
 ) : Closeable {
     val id = identity.id
     val name = identity.name
@@ -328,7 +341,9 @@ internal class ArchPeer internal constructor(
         }
     }
 
-    override fun close() = socket.closeQuietly()
+    // The service can abort a session from the main thread. Closing the TLS
+    // wrapper can write close_notify, so its reader thread owns that cleanup.
+    override fun close() = raw.closeQuietly()
 }
 
 internal data class ArchLan(val network: Network, val address: Inet4Address, val prefix: Int) {
@@ -336,8 +351,16 @@ internal data class ArchLan(val network: Network, val address: Inet4Address, val
     private val networkAddress = address.toInt() and mask
     val broadcast: InetAddress = (networkAddress or mask.inv()).toAddress()
 
-    fun allows(peer: InetAddress): Boolean = peer is Inet4Address && peer.isArchPrivate() && peer != address &&
-        (peer.toInt() and mask) == networkAddress && peer.toInt() != networkAddress && peer != broadcast
+    fun allows(peer: InetAddress): Boolean = isArchLanPeer(address, prefix, peer)
+}
+
+
+internal fun isArchLanPeer(local: Inet4Address, prefix: Int, peer: InetAddress): Boolean {
+    if (prefix !in 1..30 || peer !is Inet4Address || !peer.isArchPrivate() || peer == local) return false
+    val mask = -1 shl (32 - prefix)
+    val subnet = local.toInt() and mask
+    val value = peer.toInt()
+    return value and mask == subnet && value != subnet && value != (subnet or mask.inv())
 }
 
 @Suppress("DEPRECATION") // Network callbacks trigger a fresh snapshot of all eligible interfaces.

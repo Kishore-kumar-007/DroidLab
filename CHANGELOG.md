@@ -3,6 +3,7 @@
 ## 0.6.0-alpha (development branch)
 
 - Add the ArchLink KDE Connect v8 LAN foundation with certificate validation and a pairing-code flow, persistent trust and a user-started local service.
+- Correct Android Keystore signing for KDE Connect TLS, add local DNS-SD discovery hints, and move optional address entry to Advanced connection settings. Keep TLS shutdown writes off Android’s main thread.
 - Add paired ping, battery readouts when the peer supplies them, and supported desktop media controls.
 - Integrate Antigravity’s six DroidLab workspace skills and worktree bootstrap tooling.
 

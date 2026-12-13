@@ -85,6 +85,7 @@ internal class ArchLinkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == STOP) autoStartOnOpen = false
         if (intent?.action != START) {
             stopSelf()
             return START_NOT_STICKY
@@ -456,6 +457,12 @@ internal class ArchLinkService : Service() {
         var active: ArchLinkService? = null
             private set
 
+        private var autoStartOnOpen = true
+
+        fun startOnOpen(context: Context) {
+            if (autoStartOnOpen) start(context)
+        }
+
         fun start(context: Context) {
             if (active != null) return
             try {
@@ -468,6 +475,7 @@ internal class ArchLinkService : Service() {
         }
 
         fun stop(context: Context) {
+            autoStartOnOpen = false
             context.stopService(Intent(context, ArchLinkService::class.java))
         }
     }

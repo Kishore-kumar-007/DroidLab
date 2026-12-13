@@ -1,16 +1,19 @@
 <resources>
     <string name="al_start">Start local connection</string>
     <string name="al_stop">Stop ArchLink</string>
-    <string name="al_discover">Discover devices</string>
+    <string name="al_discover">Refresh devices</string>
+    <string name="al_settings">Settings</string>
+    <string name="al_advanced">Advanced connection settings</string>
+    <string name="al_available">Available devices</string>
     <string name="al_manual">Desktop IPv4 address</string>
     <string name="al_probe">Discover at address</string>
-    <string name="al_intro">Use the same Wi-Fi or Ethernet network as your KDE Connect desktop. Start ArchLink to discover and pair devices.</string>
+    <string name="al_intro">Use the same Wi-Fi or Ethernet network as your KDE Connect desktop. Refresh to start ArchLink and discover devices.</string>
     <string name="al_ready">Local connection running</string>
     <string name="al_starting">Starting local connection…</string>
     <string name="al_network">Waiting for a local Wi-Fi or Ethernet connection</string>
     <string name="al_failed">Could not start the local connection. Check Wi-Fi and whether another app is using KDE Connect’s discovery port.</string>
     <string name="al_address_error">Enter a numeric IPv4 address on the current local network.</string>
-    <string name="al_no_devices">No device connected. Open KDE Connect on the desktop and refresh both device lists.</string>
+    <string name="al_no_devices">No devices found. Open KDE Connect on the other device and make sure both devices can reach each other on the local network.</string>
     <string name="al_paired">Paired and reachable</string>
     <string name="al_unpaired">Unpaired device</string>
     <string name="al_pair">Request pairing</string>
@@ -31,7 +34,7 @@
     <string name="al_notification_title">ArchLink local connection</string>
     <string name="al_notification_status">Discovery and paired-device connections are enabled.</string>
     <string name="al_pair_failed">Pairing did not complete. Compare the codes and try again.</string>
-    <string name="al_trusted">Remembered devices</string>
+    <string name="al_trusted">Paired devices</string>
     <string name="al_offline">Paired · Offline</string>
     <string name="al_enter_code">Code shown on the desktop</string>
     <string name="al_previous">Previous</string>

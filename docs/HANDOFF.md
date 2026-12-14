@@ -4,19 +4,19 @@ Concise coordination state for **Codex**, **Antigravity**, and **OpenCode**. Rea
 
 ## 1. Current Verified Release
 
-- **Release:** `v0.5.1-alpha` (Git tag `v0.5.1-alpha` at `5a557d2`, published on GitHub under `GPL-3.0-or-later`)
-- **App identity:** `com.nammagamingtamil.droidlab` · `versionName "0.5.1-alpha"` · `versionCode 7` · `minSdk 29` · `compileSdk / targetSdk 34`
+- **Release:** `v0.6.2-alpha` (Git tag `v0.6.2-alpha` at `82fa65b`, published on GitHub under `GPL-3.0-or-later`)
+- **App identity:** `com.nammagamingtamil.droidlab` · `versionName "0.6.2-alpha"` · `versionCode 10` · `minSdk 29` · `compileSdk / targetSdk 34`
 - **Debug signer SHA-256:** `7bfa4430ed004bb6d6b257cdf7fd9494cab241cdc9bdd5729231013a18686ae2` (from primary `.local/android/debug.keystore`, distinct from `~/.android/debug.keystore`)
 
 ## 2. Active Branches and Worktrees
 
 | Worktree | Branch | Base / HEAD | Status and owner |
 | --- | --- | --- | --- |
-| Primary checkout (`Project DroidLab`) | `feature/archlink` | ArchLink checkpoint on tooling `95a83fa` | Codex owns the ArchLink prototype. The tooling-only fast-forward preserved the existing edits. |
+| Primary checkout (`Project DroidLab`) | `feature/systemlab` | `82fa65b` integrated release baseline | SystemLab development and handset verification. |
 | Antigravity worktree (`DroidLab-AG`) | `chore/ag-tooling` | `95a83fa` | Antigravity tooling branch. The independent worktree remains intact. |
 
-- `main` holds verified release checkpoints (`5a557d2`).
-- `develop` (committed `5a557d2`) is the verified integration checkpoint; branch new feature/tooling work from `develop`.
+- `main` holds verified release checkpoints (`82fa65b`).
+- `develop` (committed `82fa65b`) is the verified integration checkpoint; branch new feature/tooling work from `develop`.
 
 ## 3. Implemented Modules
 
@@ -29,11 +29,11 @@ Concise coordination state for **Codex**, **Antigravity**, and **OpenCode**. Rea
 | AudioScope | Checkpoint (`0.5.1-alpha`) | `connectedDevice` foreground service RFCOMM control for paired realme Buds Air 7 (adapted from QuickBuds v6.5.1). |
 | DroidEngine | Partial | Focus sessions supply a temporary profile for NotiFlow rule evaluation; broader automation planned (`0.7`). |
 | ArchLink | Development branch (`0.6.0-alpha`, code 8) | LAN v8, certificate pairing, persistent service and paired ping/battery/MPRIS integration. See [ARCHLINK.md](ARCHLINK.md). |
-| SystemLab | Planned | Placeholder module route only; no fake readings. |
+| SystemLab | Development branch (`0.7.0-alpha`, code 11) | See [SYSTEMLAB.md](SYSTEMLAB.md) for measurement and privacy scope. |
 
 ## 4. Known Issues and Pending Verification
 
-- **ArchLink:** Run `git log -1 --oneline feature/archlink` for the current checkpoint. Automatic hotspot discovery, mutual TLS, pairing in both directions, trust after relaunch, Home/return, ping, synthetic desktop Play/Pause and unpairing were verified with KDE Connect 26.08.3. The signer-matched shutdown build passed explicit stop and re-enable without a process restart, with AudioScope and A2DP active. Physical network loss, ordinary shared Wi-Fi and isolated DNS-SD-only discovery are pending. File transfer and notification synchronization remain pending. Use the owner’s desktop and synthetic media for testing.
+- **ArchLink:** Run `git log -1 --oneline feature/archlink` for the current checkpoint. Automatic hotspot discovery, mutual TLS, pairing in both directions, trust after relaunch, Home/return, ping, synthetic desktop Play/Pause and unpairing were verified with KDE Connect 26.08.3. The signer-matched shutdown build passed explicit stop and re-enable without a process restart, with AudioScope and A2DP active. Physical network loss, ordinary shared Wi-Fi and isolated DNS-SD-only discovery are pending. Notification synchronization remains pending. Use the owner’s desktop and synthetic media for testing.
 - **AudioScope:** Detailed LHDC negotiation (owner reported LHDC working; recorded handset diagnostics measured AAC 44.1 kHz / 16-bit), BLE-sourced case battery reading, and a fresh Nearby devices denial/recovery cycle remain pending.
 - **NotiFlow / FocusOS:** Handset checks remain open for automatic destructive rules with master switch enabled, elapsed snooze return, permission revocation/re-grant, valid external content-intent open (`YouTube`/`WhatsApp`), granted Usage Access measurement, DND policy edge cases, and delayed background completion alerts.
 - **Accessibility / UI:** TalkBack, large-font, and broader UI optimization remain pending (`docs/ROADMAP.md`).
@@ -90,3 +90,7 @@ Recovery checkpoint `1425dab` preserves the verified connection foundation. The 
 ## v0.6.2-alpha stabilization
 
 The local recovery point before stabilization is `0a17609`. See [PROGRESS.md](PROGRESS.md) for the actual file and PipeWire checks. Publication requires the file-transfer, system-volume and stability gates and explicit owner approval.
+
+## v0.7.0-alpha SystemLab
+
+The local `feature/systemlab` checkpoint builds app version 0.7.0-alpha (11) on the published `82fa65b` baseline. The tested APK SHA-256 is `7f5cf3f8da04ff671922f3d4f26ec6eb21c91880fed2d8e57921913e1816ff9c`. See [SystemLab](SYSTEMLAB.md) for supported metrics, [PROGRESS.md](PROGRESS.md) for 94 JVM tests and handset evidence, and the branch tip for exact source. AudioScope stayed active during SystemLab. The saved ArchLink desktop was offline during its fresh smoke check. The development checkpoint remains local.

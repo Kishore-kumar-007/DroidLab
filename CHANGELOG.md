@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0-alpha (development)
+
+- Add SystemLab device and sensor inventory, a foreground-only resource monitor, and local diagnostic reports.
+- Add user-initiated DNS, TCP and ICMP checks, active network information, and an offline IPv4 subnet calculator.
+- Add visible-app permission review with the same Android grant flags used by APK Lens.
+
 ## 0.6.2-alpha (development)
 
 - Add paired file payload channels, document-picker and Share menu sending, Downloads reception, progress and cancellation.

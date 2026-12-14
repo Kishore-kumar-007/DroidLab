@@ -114,11 +114,8 @@ internal class ApkLens(context: Context, private val documents: Documents) {
             } catch (_: IOException) { null } catch (_: SecurityException) { null }
             ApkFile(name, size, digest, libraries)
         }
-        val flags = pkg.requestedPermissionsFlags
-        val permissions = pkg.requestedPermissions.orEmpty().mapIndexed { i, name ->
-            val granted = if (installed) flags?.getOrNull(i)?.let { it and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0 } else null
-            ApkPermission(name, granted)
-        }.sortedBy { it.name }
+        val permissions = com.nammagamingtamil.droidlab.core.model.requestedPermissions(pkg, installed)
+            .map { (name, granted) -> ApkPermission(name, granted) }
         val signers = pkg.signingInfo?.let { signing ->
             val current = signing.apkContentsSigners.orEmpty().toSet()
             (current + signing.signingCertificateHistory.orEmpty()).map { signature ->

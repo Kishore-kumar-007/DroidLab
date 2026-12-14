@@ -15,6 +15,8 @@ import androidx.compose.ui.res.stringResource
 import com.nammagamingtamil.droidlab.R
 import com.nammagamingtamil.droidlab.feature.archlink.ArchLinkScreen
 import com.nammagamingtamil.droidlab.feature.archlink.archlink
+import com.nammagamingtamil.droidlab.feature.systemlab.SystemLabScreen
+import com.nammagamingtamil.droidlab.feature.systemlab.systemlab
 import com.nammagamingtamil.droidlab.feature.audioscope.AudioScopeModel
 import com.nammagamingtamil.droidlab.feature.audioscope.AudioScopeScreen
 import com.nammagamingtamil.droidlab.feature.audioscope.audioscope
@@ -78,6 +80,7 @@ internal fun LabShell(
                     module == filelab -> FileLabScreen(files)
                     module == audioscope -> AudioScopeScreen(audio)
                     module == archlink -> ArchLinkScreen()
+                    module == systemlab -> SystemLabScreen()
                     module != null -> ModuleDetails(module)
                     route == Tab.Settings.name -> Settings(choices, theme, visibility)
                     route == Tab.Automation.name -> Automation(choices.profile, profile)

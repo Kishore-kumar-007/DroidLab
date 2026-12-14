@@ -19,7 +19,7 @@ DroidLab brings opt-in tools into one dashboard. The v0.5.1-alpha development ch
 | NotiFlow | Implemented | Searchable notification history, rules, simulation, insights and suggestions |
 | FocusOS | Implemented | Focus and Pomodoro sessions, history, observed usage, app limits and optional DND |
 | FileLab | Implemented | Scoped explorer, ZIP creation, archive browsing and extraction, APK inspection and export, and SHA-256 |
-| SystemLab | Planned | Device information and local diagnostics |
+| SystemLab | Development branch | Device information, live resource monitor, owner-initiated network checks, and local diagnostics |
 | ArchLink | Development branch | KDE Connect LAN pairing, file sharing, media and desktop volume on the development branch. |
 | AudioScope | Development checkpoint | Paired realme Buds Air 7 battery, noise mode, EQ and supported device controls |
 | DroidEngine | Partial | Focus sessions can supply a temporary profile for NotiFlow rules. Broader automation is planned. |
@@ -34,7 +34,7 @@ DroidLab brings opt-in tools into one dashboard. The v0.5.1-alpha development ch
 
 ## Privacy and permissions
 
-DroidLab has no accounts, ads or telemetry. Existing modules operate locally. The ArchLink development build uses Android’s Internet permission for peer sockets on the same private local network. DataStore and Room data stay on the device, and Android backup is disabled. Keep notification and usage access off for features you do not need.
+DroidLab has no accounts, ads or telemetry. Existing modules operate locally. ArchLink uses Android’s Internet permission for private local peer sockets. SystemLab uses the same permission when the user starts a network check. DataStore and Room data stay on the device, and Android backup is disabled. Keep notification and usage access off for features you do not need.
 
 | Access | Purpose |
 | --- | --- |
@@ -94,7 +94,7 @@ The v0.4.1 debug build passed 38 unit tests and assembled with zero lint errors 
 
 ## Roadmap and development
 
-`main` holds the release checkpoint. The v0.3.0-alpha tag and FileLab v0.4.1 commit `f75807a` remain in history. ArchLink development is on `feature/archlink`. [ArchLink guide](docs/ARCHLINK.md) SystemLab remains planned. UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
+`main` holds the release checkpoint. The v0.3.0-alpha tag and FileLab v0.4.1 commit `f75807a` remain in history. ArchLink development is on `feature/archlink`. [ArchLink guide](docs/ARCHLINK.md) SystemLab development is on `feature/systemlab`. [SystemLab guide](docs/SYSTEMLAB.md) UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
 
 ## License status
 

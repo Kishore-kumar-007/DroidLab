@@ -99,3 +99,5 @@ The v0.4.1 debug build passed 38 unit tests and assembled with zero lint errors 
 ## License status
 
 DroidLab is licensed under [GNU GPL v3 or later](LICENSE). AudioScope adapts QuickBuds under the same terms. Separately licensed dependencies and the Gradle wrapper retain their upstream terms. See the [copyright and modification notice](NOTICE). See the [third-party license inventory](docs/THIRD_PARTY.md) and the [Gradle wrapper notice](gradle/wrapper/NOTICE).
+
+Review [privacy](PRIVACY.md), [security reporting](SECURITY.md), [Play Protect guidance](docs/PLAY_PROTECT.md), and [release signing](docs/RELEASE_SIGNING.md) before distributing an APK.

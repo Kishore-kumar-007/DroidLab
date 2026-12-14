@@ -31,16 +31,26 @@ import kotlinx.coroutines.launch
 class ArchShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val streams = when (intent.action) {
-            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-            else -> emptyList()
-        }.distinct()
+        val streams = try {
+            when (intent.action) {
+                Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+                Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+                else -> emptyList()
+            }.distinct().also { uris ->
+                if (uris.size > 32 || uris.any { !validShareStream(it.scheme, it.authority) }) {
+                    finish()
+                    return
+                }
+            }
+        } catch (_: RuntimeException) {
+            // The exported share target can receive malformed Parcelable data from another app.
+            finish()
+            return
+        }
         val shared = if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
         } else null
-        if (streams.size > 32 || streams.any { it.scheme != "content" } ||
-            (streams.isEmpty() && (shared == null || ArchShare.packet(shared) == null))) {
+        if (streams.isEmpty() && (shared == null || ArchShare.packet(shared) == null)) {
             finish()
             return
         }
@@ -93,3 +103,6 @@ class ArchShareActivity : ComponentActivity() {
         }
     }
 }
+
+internal fun validShareStream(scheme: String?, authority: String?): Boolean =
+    scheme == "content" && !authority.isNullOrBlank()

@@ -1,4 +1,8 @@
 # Changelog
+## 0.7.1-alpha (development candidate)
+
+- Harden the exported ArchLink share target and establish a non-debuggable release build.
+- Document notification privacy, signing migration and Play Protect diagnostic steps.
 
 ## 0.7.0-alpha (development)
 

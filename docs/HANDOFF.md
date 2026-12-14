@@ -94,3 +94,9 @@ The local recovery point before stabilization is `0a17609`. See [PROGRESS.md](PR
 ## v0.7.0-alpha SystemLab
 
 The local `feature/systemlab` checkpoint builds app version 0.7.0-alpha (11) on the published `82fa65b` baseline. The tested APK SHA-256 is `7f5cf3f8da04ff671922f3d4f26ec6eb21c91880fed2d8e57921913e1816ff9c`. See [SystemLab](SYSTEMLAB.md) for supported metrics, [PROGRESS.md](PROGRESS.md) for 94 JVM tests and handset evidence, and the branch tip for exact source. AudioScope stayed active during SystemLab. The saved ArchLink desktop was offline during its fresh smoke check. The development checkpoint remains local.
+
+## v0.7.1-alpha release readiness
+
+The accepted SystemLab baseline is `6207718`. The six core modules are implemented. The v0.7.1-alpha checkpoint is local on `feature/systemlab`; use `git log -1 --oneline feature/systemlab` for the tip. The published APK remains v0.6.2-alpha. The supplied warning screenshot identifies Enhanced Fraud Protection. The affected handset is unavailable, so normal install acceptance and repeat functional regression checks remain gated. No NotiFlow permission was removed. Build, signer verification and a disposable-device migration plan are in [RELEASE_SIGNING.md](RELEASE_SIGNING.md). The appeal draft and warning details are in [PLAY_PROTECT.md](PLAY_PROTECT.md).
+
+Before Antigravity UI refinement, confirm normal installer behavior and recheck the saved ArchLink peer, then verify bidirectional transfer and volume. Keep the already documented incomplete plugins and SystemLab platform limitations visible. Preserve the six module workflows and prefer scoped, accessible UI adjustments. Use the project build, ADB, regression, release, UI and handoff skills.

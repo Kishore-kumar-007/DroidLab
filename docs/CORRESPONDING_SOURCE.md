@@ -22,3 +22,7 @@ AudioScope's modified QuickBuds code is present in the tagged tree. The original
 For any future distributed ArchLink APK, provide the exact corresponding DroidLab source tree and build instructions for that APK, pinned native source, dependency notices, and the license and modification notices for the adapted KDE code. The modified packet, pairing and text-share code is in the ArchLink feature package. The original versions are available at [KDE Connect Android v1.37.6](https://github.com/KDE/kdeconnect-android/tree/bd357fe922c3a8578d7277369a4b682ed5e3280b). This development stage has no release bundle.
 
 The v0.6.2-alpha development tree includes Android KDE Connect LAN payload and system-volume adaptations. If distributed, include those exact modified ArchLink files and the existing pinned native and dependency source information in the corresponding-source bundle. The release remains gated on physical verification and separate owner authorization.
+
+## v0.7.1-alpha release candidate
+
+The private candidate bundle contains the exact local checkpoint and the pinned libarchive tarball under `upstream/`. Follow the native preparation and toolchain instructions above. Build the non-debuggable variant with `./gradlew :app:assembleRelease` and sign it with an owner-controlled key for installation. The private transition candidate uses the existing project signer as documented in [Release signing](RELEASE_SIGNING.md). The signing key is outside the bundle. Publication is pending functional regression and normal installation testing.

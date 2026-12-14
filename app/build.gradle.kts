@@ -20,9 +20,19 @@ android {
         }
         minSdk = 29
         targetSdk = 34
-        versionCode = 11
+        versionCode = 12
         testInstrumentationRunner = "com.nammagamingtamil.droidlab.feature.filelab.ArchiveVerification"
-        versionName = "0.7.0-alpha"
+        versionName = "0.7.1-alpha"
+    }
+    buildTypes {
+        release {
+            isDebuggable = false
+            isJniDebuggable = false
+            // Private compatibility candidate only. Default release output is unsigned.
+            if (providers.gradleProperty("droidlabTransitionalSigning").orNull == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
+        }
     }
     buildFeatures {
         compose = true

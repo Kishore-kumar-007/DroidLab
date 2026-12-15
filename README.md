@@ -2,7 +2,7 @@
 
 **A local-first Android control center for notifications, focus and device tools.**
 
-DroidLab brings opt-in tools into one dashboard. The v0.5.1-alpha development checkpoint includes Foundation, NotiFlow, FocusOS, FileLab and AudioScope. It targets personal testing on Android 10 and later.
+DroidLab brings opt-in tools into one dashboard on Android 10 and later. The local v0.7.1-alpha candidate includes all six core modules and Foundation. The published checkpoint remains v0.6.2-alpha. See [Final QA](docs/FINAL_QA_REPORT.md) for the candidate’s test results and remaining publication gates.
 
 ## Project objectives
 

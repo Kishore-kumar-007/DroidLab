@@ -13,3 +13,5 @@ The review covers the protected notification listener, non-exported connected-de
 The dependency spot check included the pinned libarchive 3.8.11 and Gson 2.10.1 versions. FileLab selects RAR4, RAR5 and TAR readers and uses Android ZIP APIs. Older libarchive advisories covering other parser paths do not by themselves establish reachability in FileLab. This review does not constitute a complete transitive CVE or upstream native fuzzing audit. [libarchive releases](https://github.com/libarchive/libarchive/releases) · [Gson advisories](https://github.com/google/gson/security/advisories)
 
 Release removes the AndroidX Profile Installer tooling broadcast receiver while retaining the startup initializer. The AndroidX receiver was protected by Android's DUMP permission. The release manifest does not require it for normal operation. [AndroidX receiver reference](https://developer.android.com/reference/androidx/profileinstaller/ProfileInstallReceiver)
+
+See [Final QA](docs/FINAL_QA_REPORT.md) for the latest manifest and signature audit, advisory version checks and unresolved runtime coverage. Normal installation with Play Protect enabled is a separate publication gate.

@@ -100,3 +100,7 @@ The local `feature/systemlab` checkpoint builds app version 0.7.0-alpha (11) on 
 The accepted SystemLab baseline is `6207718`. The six core modules are implemented. The v0.7.1-alpha checkpoint is local on `feature/systemlab`; use `git log -1 --oneline feature/systemlab` for the tip. The published APK remains v0.6.2-alpha. The supplied warning screenshot identifies Enhanced Fraud Protection. The affected handset is unavailable, so normal install acceptance and repeat functional regression checks remain gated. No NotiFlow permission was removed. Build, signer verification and a disposable-device migration plan are in [RELEASE_SIGNING.md](RELEASE_SIGNING.md). The appeal draft and warning details are in [PLAY_PROTECT.md](PLAY_PROTECT.md).
 
 Before Antigravity UI refinement, confirm normal installer behavior and recheck the saved ArchLink peer, then verify bidirectional transfer and volume. Keep the already documented incomplete plugins and SystemLab platform limitations visible. Preserve the six module workflows and prefer scoped, accessible UI adjustments. Use the project build, ADB, regression, release, UI and handoff skills.
+
+## Final QA and Antigravity transition
+
+Application baseline `ef42c1f` on `feature/systemlab`. See [FINAL_QA_REPORT.md](FINAL_QA_REPORT.md) for fresh results and [ANTIGRAVITY_HANDOFF.md](ANTIGRAVITY_HANDOFF.md) for the isolated-worktree procedure. Public release remains v0.6.2-alpha pending the owner's publication choice and the required APK checks.

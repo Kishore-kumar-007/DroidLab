@@ -2,7 +2,7 @@
 ## 0.7.1-alpha (development candidate)
 
 - Harden the exported ArchLink share target and establish a non-debuggable release build.
-- Document notification privacy, signing migration and Play Protect diagnostic steps.
+- Document notification privacy, signing migration and Play Protect diagnostic steps. Record the candidate’s [final QA evidence](docs/FINAL_QA_REPORT.md) and [Antigravity handoff](docs/ANTIGRAVITY_HANDOFF.md).
 
 ## 0.7.0-alpha (development)
 

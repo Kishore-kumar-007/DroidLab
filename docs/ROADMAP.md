@@ -15,3 +15,5 @@
 Sequence and scope may change with platform constraints, license review and device test results. UI refinement and broader optimization are deferred. See the [progress log](PROGRESS.md) for outstanding verification.
 
 The v0.7.1-alpha distribution gate requires a normal install on a consenting affected device with Play Protect enabled. The Antigravity refinement phase can use [HANDOFF.md](HANDOFF.md) for the known regression and UI follow-ups.
+
+Antigravity's refinement baseline and the safe worktree procedure are in [ANTIGRAVITY_HANDOFF.md](ANTIGRAVITY_HANDOFF.md). Resume the release blockers in the [final QA matrix](FINAL_QA_REPORT.md) before broader changes.

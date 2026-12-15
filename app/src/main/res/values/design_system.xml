@@ -14,4 +14,60 @@
   <string name="ds_effects_reduced_desc">Higher opacity cards with motion and glow accents disabled</string>
   <string name="ds_effects_minimal">Minimal</string>
   <string name="ds_effects_minimal_desc">Opaque solid surfaces with zero motion or decorative borders</string>
+
+  <string name="ds_visual_style">Visual style</string>
+  <string name="ds_visual_effects">Visual effects</string>
+  <string name="ds_effects_system_reduced">System animator scale is off; motion and glow effects are reduced.</string>
+  <string name="ds_theme_preview">Live preview</string>
+  <string name="ds_theme_preview_caption">%1$s · %2$s · %3$s</string>
+  <string name="ds_preview_sample_title">DroidLab surface</string>
+  <string name="ds_preview_sample_badge">Active</string>
+  <string name="ds_preview_sample_action">Quick action</string>
+  <string name="ds_planned_badge">Planned</string>
+  <string name="ds_about_local_first">Local-first, offline-capable toolkit with zero telemetry.</string>
+  <string name="ds_profile_local_only">Saved locally on this device.</string>
+  <string name="ds_open_settings">Open Settings</string>
+  <string name="ds_hidden_count">%1$d hidden</string>
+
+  <string name="ds_battery_charging">Battery %1$d%% · Charging</string>
+  <string name="ds_battery_level">Battery %1$d%%</string>
+  <string name="ds_battery_unavailable">Battery unavailable</string>
+
+  <string name="ds_nf_grant">Grant access</string>
+  <string name="ds_nf_pause_capture">Pause capture</string>
+  <string name="ds_nf_resume_capture">Resume capture</string>
+
+  <string name="ds_fo_pause">Pause</string>
+  <string name="ds_fo_resume">Resume</string>
+  <string name="ds_fo_open_timer">Open timer</string>
+
+  <string name="ds_al_off">Off</string>
+  <string name="ds_al_starting">Starting…</string>
+  <string name="ds_al_running_peers">Running (%1$d paired · %2$d reachable)</string>
+  <string name="ds_al_running_idle">Running · Idle</string>
+  <string name="ds_al_no_network">No local network</string>
+  <string name="ds_al_failed">Connection failed</string>
+  <string name="ds_al_start">Start</string>
+  <string name="ds_al_stop">Stop</string>
+
+  <string name="ds_as_idle">Idle</string>
+  <string name="ds_as_permission">Permission needed</string>
+  <string name="ds_as_connecting">Connecting…</string>
+  <string name="ds_as_connected">Connected · %1$s</string>
+  <string name="ds_as_disconnected">Disconnected</string>
+  <string name="ds_as_open">Open</string>
+
+  <string name="ds_fl_no_folders">No folders authorized</string>
+  <string name="ds_fl_folders_count">%1$d authorized folders</string>
+  <string name="ds_fl_open">Open</string>
+
+  <string name="ds_sl_inspect">Inspect</string>
+
+  <string name="ds_shortcut_visible">Shown on Dashboard</string>
+  <string name="ds_shortcut_hidden">Hidden from Dashboard</string>
+
+  <string name="ds_empty_title">Nothing here yet</string>
+  <string name="ds_error_title">Something went wrong</string>
+  <string name="ds_permission_title">Permission required</string>
+  <string name="ds_loading_title">Loading</string>
 </resources>

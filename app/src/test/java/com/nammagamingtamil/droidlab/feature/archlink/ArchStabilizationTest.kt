@@ -45,4 +45,24 @@ class ArchStabilizationTest {
         assertTrue(ArchSystemVolume.update(switched,
             ArchPacket(ArchSystemVolume.IN, mapOf("sinkList" to emptyList<Any>()))).isEmpty())
     }
+
+    @Test fun replacingPeerCancelsPreviousTransferAndClearsQueue() {
+        var cancelled = 0
+        var closed = 0
+        val queue = ArrayDeque<String>().apply { addLast("pending.bin") }
+        ArchPeerSlot.replace(
+            cancelTransfer = { cancelled++ },
+            clearQueue = { queue.clear() },
+            closePeer = { closed++ },
+        )
+        assertEquals(1, cancelled)
+        assertTrue(queue.isEmpty())
+        assertEquals(1, closed)
+    }
+
+    @Test fun pingNoticeDoesNotPopulateErrorState() {
+        val state = ArchViewState().withPingNotice(123)
+        assertEquals(123, state.notice)
+        assertNull(state.error)
+    }
 }

@@ -9,6 +9,10 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.Condition
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.nammagamingtamil.droidlab.R
 import com.nammagamingtamil.droidlab.app.LabApplication
 import com.nammagamingtamil.droidlab.app.MainActivity
@@ -21,8 +25,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONArray
-import org.json.JSONObject
 
 private val Context.focusData by preferencesDataStore("focus")
 private val sessionKey = stringPreferencesKey("session")
@@ -30,6 +32,13 @@ private val historyKey = stringPreferencesKey("history")
 private val limitsKey = stringPreferencesKey("limits")
 private val dndKey = stringPreferencesKey("owned_dnd")
 private fun configKey(profile: Profile) = stringPreferencesKey("profile_" + profile.key)
+
+internal const val ACTION_FOCUS_ALARM = "com.nammagamingtamil.droidlab.focusos.ALARM"
+
+internal fun isValidFocusAlarmAction(action: String?, hasActiveSession: Boolean = false): Boolean =
+    action == Intent.ACTION_BOOT_COMPLETED || action == ACTION_FOCUS_ALARM || (action == null && hasActiveSession)
+
+internal data class Decoded<T>(val value: T, val corrupt: Boolean = false)
 
 data class FocusConfig(val duration: Int = 25, val work: Int = 25, val rest: Int = 0,
     val dnd: Boolean = false, val goal: Int = 120, val distractions: Set<String> = emptySet(), val focusGoal: Int = 60)
@@ -39,25 +48,33 @@ class FocusStore(private val app: Context) {
     private val mutex = Mutex()
     private val alarms = app.getSystemService(AlarmManager::class.java)
     private val notifications = app.getSystemService(NotificationManager::class.java)
-    val session = data.data.map { readSession(it[sessionKey]) }
-    val history = data.data.map { rows(it[historyKey]) }
-    val configs = data.data.map { prefs -> Profile.entries.associateWith { config(prefs[configKey(it)]) } }
-    val limits = data.data.map { prefs ->
-        val json = JSONObject(prefs[limitsKey] ?: "{}")
-        json.keys().asSequence().associateWith { json.getInt(it) }
-    }
+    val session = data.data.map { decodeFocusSession(it[sessionKey]).value }
+    val history = data.data.map { decodeFocusHistory(it[historyKey]).value }
+    val configs = data.data.map { prefs -> Profile.entries.associateWith { decodeFocusConfig(prefs[configKey(it)]) } }
+    val limits = data.data.map { prefs -> decodeFocusLimits(prefs[limitsKey]).value }
     fun boot() = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
     fun hasDnd() = notifications.isNotificationPolicyAccessGranted
 
     suspend fun configure(profile: Profile, config: FocusConfig) = data.edit {
-        it[configKey(profile)] = JSONObject().put("duration", config.duration).put("work", config.work)
-            .put("rest", config.rest).put("dnd", config.dnd).put("goal", config.goal).put("focusGoal", config.focusGoal)
-            .put("distractions", JSONArray(config.distractions.toList())).toString()
+        it[configKey(profile)] = JsonObject().apply {
+            addProperty("duration", config.duration)
+            addProperty("work", config.work)
+            addProperty("rest", config.rest)
+            addProperty("dnd", config.dnd)
+            addProperty("goal", config.goal)
+            addProperty("focusGoal", config.focusGoal)
+            add("distractions", JsonArray().apply { config.distractions.forEach(::add) })
+        }.toString()
     }
-    suspend fun limit(pkg: String, minutes: Int) = data.edit {
-        val json = JSONObject(it[limitsKey] ?: "{}")
-        if (minutes == 0) json.remove(pkg) else json.put(pkg, minutes)
-        it[limitsKey] = json.toString()
+    suspend fun limit(pkg: String, minutes: Int) = mutex.withLock {
+        data.edit { prefs ->
+            val raw = prefs[limitsKey]
+            val existing = decodeFocusLimits(raw)
+            if (existing.corrupt) throw IllegalStateException("Corrupt FocusOS limits")
+            val json = if (raw.isNullOrBlank()) JsonObject() else JsonParser.parseString(raw).asJsonObject
+            if (minutes == 0) json.remove(pkg) else json.addProperty(pkg, minutes)
+            prefs[limitsKey] = json.toString()
+        }
     }
     suspend fun clearHistory() = mutex.withLock { data.edit { it.remove(historyKey) } }
 
@@ -69,7 +86,9 @@ class FocusStore(private val app: Context) {
     }
 
     suspend fun start(base: Profile, profile: Profile, label: String, config: FocusConfig) = mutex.withLock {
-        if (session.first() != null) return@withLock
+        val decoded = decodeFocusSession(data.data.first()[sessionKey])
+        if (decoded.corrupt) throw IllegalStateException("Corrupt stored FocusOS session")
+        if (decoded.value != null) return@withLock
         val target = config.duration.coerceIn(1, 720) * MINUTE
         val next = FocusSession(UUID.randomUUID().toString(), label.take(80), profile, base, target,
             if (config.rest > 0) config.work.coerceIn(1, 120) * MINUTE else target,
@@ -99,8 +118,13 @@ class FocusStore(private val app: Context) {
         end(active, elapsed, !cancel && active.boot == boot(), notify = false)
     }
 
+    suspend fun hasActiveSession(): Boolean =
+        decodeFocusSession(data.data.first()[sessionKey]).value != null
+
     suspend fun reconcile() = mutex.withLock {
-        val active = session.first()
+        val decoded = decodeFocusSession(data.data.first()[sessionKey])
+        if (decoded.corrupt) return@withLock
+        val active = decoded.value
         if (active == null) {
             removeDnd()
             return@withLock
@@ -124,18 +148,15 @@ class FocusStore(private val app: Context) {
         val item = FocusRecord(active.id, active.label, active.profile, System.currentTimeMillis(), active.focusedAt(elapsed), complete)
         data.edit {
             it.remove(sessionKey)
-            val records = recordSession(rows(it[historyKey]), item)
-            it[historyKey] = JSONArray(records.map { row ->
-                JSONObject().put("id", row.id).put("label", row.label).put("profile", row.profile.name)
-                    .put("end", row.end).put("focused", row.focused).put("complete", row.complete)
-            }).toString()
+            appendFocusHistory(it[historyKey], item)?.let { updated -> it[historyKey] = updated }
         }
         alarms.cancel(alarm())
         removeDnd()
         if (notify) notifyCompletion()
     }
 
-    private fun alarm() = PendingIntent.getBroadcast(app, 31, Intent(app, FocusAlarm::class.java),
+    private fun alarm() = PendingIntent.getBroadcast(app, 31,
+        Intent(app, FocusAlarm::class.java).setAction(ACTION_FOCUS_ALARM),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun schedule(active: FocusSession) {
@@ -187,39 +208,142 @@ class FocusStore(private val app: Context) {
 
 class FocusAlarm : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action
+        if (action != null && !isValidFocusAlarmAction(action)) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try { (context.applicationContext as LabApplication).focus.reconcile() }
-            finally { pending.finish() }
+            try {
+                val store = (context.applicationContext as LabApplication).focus
+                if (action != null || store.hasActiveSession()) store.reconcile()
+            } finally {
+                pending.finish()
+            }
         }
     }
 }
 
-private fun config(value: String?): FocusConfig {
-    val json = JSONObject(value ?: "{}")
-    val list = json.optJSONArray("distractions") ?: JSONArray()
-    return FocusConfig(json.optInt("duration", 25), json.optInt("work", 25), json.optInt("rest"),
-        json.optBoolean("dnd"), json.optInt("goal", 120), List(list.length()) { list.getString(it) }.toSet(), json.optInt("focusGoal", 60))
+private fun JsonElement?.asStrictString(): String? =
+    this?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
+private fun JsonElement?.asStrictInt(): Int? =
+    this?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+
+private fun JsonElement?.asStrictLong(): Long? =
+    this?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asLong
+
+private fun JsonElement?.asStrictBool(): Boolean? =
+    this?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+
+private fun parseProfileName(name: String?): Profile? =
+    Profile.entries.find { it.name == name }
+
+private fun parseJsonObject(value: String?): JsonObject? {
+    if (value.isNullOrBlank()) return null
+    return runCatching { JsonParser.parseString(value).takeIf { it.isJsonObject }?.asJsonObject }.getOrNull()
 }
 
-private fun FocusSession.json() = JSONObject().put("id", id).put("label", label).put("profile", profile.name)
-    .put("previous", previous.name).put("target", target).put("work", work).put("rest", rest)
-    .put("started", started).put("boot", boot).put("anchor", anchor).put("elapsed", elapsed)
-    .put("paused", paused).put("dnd", dnd).toString()
-
-private fun readSession(value: String?): FocusSession? = value?.let {
-    val j = JSONObject(it)
-    FocusSession(j.getString("id"), j.getString("label"), Profile.valueOf(j.getString("profile")),
-        Profile.valueOf(j.getString("previous")), j.getLong("target"), j.getLong("work"), j.getLong("rest"),
-        j.getLong("started"), j.getInt("boot"), j.getLong("anchor"), j.getLong("elapsed"),
-        j.getBoolean("paused"), j.getBoolean("dnd"))
+private fun parseJsonArray(value: String?): JsonArray? {
+    if (value.isNullOrBlank()) return null
+    return runCatching { JsonParser.parseString(value).takeIf { it.isJsonArray }?.asJsonArray }.getOrNull()
 }
 
-private fun rows(value: String?): List<FocusRecord> {
-    val array = JSONArray(value ?: "[]")
-    return List(array.length()) { index ->
-        val j = array.getJSONObject(index)
-        FocusRecord(j.getString("id"), j.getString("label"), Profile.valueOf(j.getString("profile")),
-            j.getLong("end"), j.getLong("focused"), j.getBoolean("complete"))
+internal fun decodeFocusConfig(value: String?): FocusConfig {
+    if (value.isNullOrBlank()) return FocusConfig()
+    val json = parseJsonObject(value) ?: return FocusConfig()
+    val list = json.get("distractions")?.takeIf { it.isJsonArray }?.asJsonArray
+    val distractions = buildSet {
+        list?.forEach { item -> item.asStrictString()?.let(::add) }
     }
+    return FocusConfig(
+        duration = json.get("duration").asStrictInt() ?: 25,
+        work = json.get("work").asStrictInt() ?: 25,
+        rest = json.get("rest").asStrictInt() ?: 0,
+        dnd = json.get("dnd").asStrictBool() ?: false,
+        goal = json.get("goal").asStrictInt() ?: 120,
+        distractions = distractions,
+        focusGoal = json.get("focusGoal").asStrictInt() ?: 60,
+    )
+}
+
+internal fun decodeFocusLimits(value: String?): Decoded<Map<String, Int>> {
+    if (value.isNullOrBlank()) return Decoded(emptyMap())
+    val json = parseJsonObject(value) ?: return Decoded(emptyMap(), corrupt = true)
+    val valid = buildMap {
+        for ((pkg, rawMinutes) in json.entrySet()) {
+            val minutes = rawMinutes.asStrictInt()?.takeIf { it in 1..1440 } ?: continue
+            put(pkg, minutes)
+        }
+    }
+    return Decoded(valid)
+}
+
+private fun FocusSession.json(): String = JsonObject().apply {
+    addProperty("id", id)
+    addProperty("label", label)
+    addProperty("profile", profile.name)
+    addProperty("previous", previous.name)
+    addProperty("target", target)
+    addProperty("work", work)
+    addProperty("rest", rest)
+    addProperty("started", started)
+    addProperty("boot", boot)
+    addProperty("anchor", anchor)
+    addProperty("elapsed", elapsed)
+    addProperty("paused", paused)
+    addProperty("dnd", dnd)
+}.toString()
+
+internal fun decodeFocusSession(value: String?): Decoded<FocusSession?> {
+    if (value.isNullOrBlank()) return Decoded(null)
+    val j = parseJsonObject(value) ?: return Decoded(null, corrupt = true)
+    val id = j.get("id").asStrictString() ?: return Decoded(null, corrupt = true)
+    val label = j.get("label").asStrictString() ?: return Decoded(null, corrupt = true)
+    val profile = parseProfileName(j.get("profile").asStrictString()) ?: return Decoded(null, corrupt = true)
+    val previous = parseProfileName(j.get("previous").asStrictString()) ?: return Decoded(null, corrupt = true)
+    val target = j.get("target").asStrictLong() ?: return Decoded(null, corrupt = true)
+    val work = j.get("work").asStrictLong() ?: return Decoded(null, corrupt = true)
+    val rest = j.get("rest").asStrictLong() ?: return Decoded(null, corrupt = true)
+    val started = j.get("started").asStrictLong() ?: return Decoded(null, corrupt = true)
+    val boot = j.get("boot").asStrictInt() ?: return Decoded(null, corrupt = true)
+    val anchor = j.get("anchor").asStrictLong() ?: return Decoded(null, corrupt = true)
+    val elapsed = j.get("elapsed").asStrictLong() ?: return Decoded(null, corrupt = true)
+    val paused = j.get("paused").asStrictBool() ?: return Decoded(null, corrupt = true)
+    val dnd = j.get("dnd").asStrictBool() ?: return Decoded(null, corrupt = true)
+    return Decoded(FocusSession(id, label, profile, previous, target, work, rest, started, boot, anchor, elapsed, paused, dnd))
+}
+
+internal fun decodeFocusHistory(value: String?): Decoded<List<FocusRecord>> {
+    if (value.isNullOrBlank()) return Decoded(emptyList())
+    val array = parseJsonArray(value) ?: return Decoded(emptyList(), corrupt = true)
+    val rows = buildList {
+        for (element in array) {
+            val j = element.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val id = j.get("id").asStrictString() ?: continue
+            val label = j.get("label").asStrictString() ?: continue
+            val profile = parseProfileName(j.get("profile").asStrictString()) ?: continue
+            val end = j.get("end").asStrictLong() ?: continue
+            val focused = j.get("focused").asStrictLong() ?: continue
+            val complete = j.get("complete").asStrictBool() ?: continue
+            add(FocusRecord(id, label, profile, end, focused, complete))
+        }
+    }
+    return Decoded(rows)
+}
+
+internal fun appendFocusHistory(rawHistory: String?, item: FocusRecord): String? {
+    val decoded = decodeFocusHistory(rawHistory)
+    if (decoded.corrupt) return null
+    val records = recordSession(decoded.value, item)
+    return JsonArray().apply {
+        records.forEach { row ->
+            add(JsonObject().apply {
+                addProperty("id", row.id)
+                addProperty("label", row.label)
+                addProperty("profile", row.profile.name)
+                addProperty("end", row.end)
+                addProperty("focused", row.focused)
+                addProperty("complete", row.complete)
+            })
+        }
+    }.toString()
 }

@@ -1,6 +1,7 @@
 package com.nammagamingtamil.droidlab.feature.focusos
 
 import com.nammagamingtamil.droidlab.core.model.Profile
+import com.nammagamingtamil.droidlab.feature.notiflow.capture.OpenOutcome
 import com.nammagamingtamil.droidlab.feature.notiflow.capture.launchWithFallback
 import com.nammagamingtamil.droidlab.feature.notiflow.domain.Rule
 import java.time.LocalDate
@@ -74,12 +75,76 @@ class FocusTest {
         assertEquals(listOf(finished, earlier), recordSession(listOf(finished, earlier), finished))
     }
 
-    @Test fun launchTriesFallbackOnlyIfOriginalIsMissingOrThrows() {
+    @Test fun launchDistinguishesNotificationAppAndFallbackOutcomes() {
         val calls = mutableListOf<String>()
-        assertTrue(launchWithFallback({ calls += "original" }, { calls += "fallback" }))
+        var expiredNotified = 0
+        assertEquals(OpenOutcome.OpenedNotification,
+            launchWithFallback({ calls += "original" }, { calls += "fallback" }) { expiredNotified++ })
         assertEquals(listOf("original"), calls)
-        assertTrue(launchWithFallback({ throw IllegalStateException() }, { calls += "fallback" }))
+        assertEquals(0, expiredNotified)
+
+        assertEquals(OpenOutcome.OpenedAppFallback,
+            launchWithFallback({ throw IllegalStateException() }, { calls += "fallback" }) { expiredNotified++ })
         assertEquals(listOf("original", "fallback"), calls)
-        assertFalse(launchWithFallback(null) { throw IllegalStateException() })
+        assertEquals(1, expiredNotified)
+
+        assertEquals(OpenOutcome.OpenedApp,
+            launchWithFallback(null, { calls += "app" }) { expiredNotified++ })
+        assertEquals(1, expiredNotified)
+
+        assertEquals(OpenOutcome.Unavailable,
+            launchWithFallback({ throw IllegalStateException() }, { throw IllegalStateException() }) { expiredNotified++ })
+        assertEquals(2, expiredNotified)
+    }
+
+    @Test fun focusAlarmAcceptsBootExplicitAlarmAndLegacySessionActionOnly() {
+        assertTrue(isValidFocusAlarmAction("android.intent.action.BOOT_COMPLETED"))
+        assertTrue(isValidFocusAlarmAction(ACTION_FOCUS_ALARM))
+        assertFalse(isValidFocusAlarmAction(null, hasActiveSession = false))
+        assertTrue(isValidFocusAlarmAction(null, hasActiveSession = true))
+        assertFalse(isValidFocusAlarmAction("com.example.UNEXPECTED", hasActiveSession = true))
+    }
+
+    @Test fun focusDecodingSurvivesCorruptJsonWithoutErasingRawData() {
+        val corruptSession = decodeFocusSession("{not-json")
+        assertTrue(corruptSession.corrupt)
+        assertNull(corruptSession.value)
+
+        val unknownProfileSession = decodeFocusSession("""{"id":"1","label":"x","profile":"FUTURE","previous":"Normal","target":60,"work":60,"rest":0,"started":1,"boot":1,"anchor":1,"elapsed":0,"paused":false,"dnd":false}""")
+        assertTrue(unknownProfileSession.corrupt)
+        assertNull(unknownProfileSession.value)
+
+        val mixedHistory = """[
+            {"id":"a","label":"Good","profile":"Exam","end":1000,"focused":600,"complete":true},
+            {"id":"b","label":"BadEnum","profile":"UNKNOWN","end":2000,"focused":300,"complete":false},
+            "not-an-object"
+        ]"""
+        val history = decodeFocusHistory(mixedHistory)
+        assertFalse(history.corrupt)
+        assertEquals(1, history.value.size)
+        assertEquals("a", history.value.single().id)
+
+        val corruptHistory = decodeFocusHistory("corrupt-array")
+        assertTrue(corruptHistory.corrupt)
+        assertTrue(corruptHistory.value.isEmpty())
+        assertNull(appendFocusHistory("corrupt-array", FocusRecord("n", "", Profile.Normal, 1, 1, true)))
+
+        val limits = decodeFocusLimits("""{"com.good":30,"com.bad":"abc","com.zero":0}""")
+        assertFalse(limits.corrupt)
+        assertEquals(mapOf("com.good" to 30), limits.value)
+        assertTrue(decodeFocusLimits("{bad").corrupt)
+
+        assertEquals(FocusConfig(), decodeFocusConfig("{bad"))
+    }
+
+    @Test fun runningSessionUsesEffectiveProfileGoalRatherThanIdleDropdown() {
+        val configs = mapOf(
+            Profile.Normal to FocusConfig(focusGoal = 60),
+            Profile.Exam to FocusConfig(focusGoal = 180),
+            Profile.Coding to FocusConfig(focusGoal = 120),
+        )
+        assertEquals(180, focusGoalForView(session, Profile.Normal, Profile.Coding, configs))
+        assertEquals(120, focusGoalForView(null, Profile.Normal, Profile.Coding, configs))
+        assertEquals(120, focusGoalForView(session, Profile.Coding, Profile.Exam, configs))
     }
 }

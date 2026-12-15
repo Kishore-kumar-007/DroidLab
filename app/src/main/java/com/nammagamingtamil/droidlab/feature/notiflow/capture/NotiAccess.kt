@@ -37,8 +37,8 @@ class NotiAccess(private val context: Context, internal val effectiveProfile: su
 
     fun settingsIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 
-    fun open(activity: android.app.Activity, entry: Entry): Boolean {
-        if (activity.isFinishing || activity.isDestroyed || !activity.hasWindowFocus()) return false
+    fun open(activity: android.app.Activity, entry: Entry): OpenOutcome {
+        if (activity.isFinishing || activity.isDestroyed) return OpenOutcome.Unavailable
         val original = if (refresh() && connected.value) listener?.contentIntent(entry) else null
         val options = if (Build.VERSION.SDK_INT >= 34) {
             android.app.ActivityOptions.makeBasic().apply {
@@ -65,6 +65,9 @@ class NotiAccess(private val context: Context, internal val effectiveProfile: su
                         ?: throw android.content.ActivityNotFoundException()
                     activity.startActivity(intent)
                 }
+            },
+            onOriginalFailed = {
+                original?.let { listener?.markIntentConsumed(entry, it) }
             },
         )
     }

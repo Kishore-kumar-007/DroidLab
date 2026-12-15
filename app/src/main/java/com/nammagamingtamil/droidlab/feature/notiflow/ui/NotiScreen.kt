@@ -146,8 +146,8 @@ internal fun <T> observe(flow: Flow<T>): Loaded<T> {
     }
     val result by resultFlow.collectAsStateWithLifecycle(Loaded())
     LaunchedEffect(result.failed, attempt) {
-        if (result.failed) {
-            kotlinx.coroutines.delay(2_000)
+        if (result.failed && attempt < 3) {
+            kotlinx.coroutines.delay(2_000L * (1 shl attempt))
             attempt++
         }
     }

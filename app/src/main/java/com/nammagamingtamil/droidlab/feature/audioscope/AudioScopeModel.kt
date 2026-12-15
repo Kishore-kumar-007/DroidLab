@@ -165,12 +165,13 @@ internal class AudioScopeController(
         if (!foreground) return
         foreground = false
         app.unregisterReceiver(changes)
-        runtime.jobs.stop()
+        runtime.jobs.stop(this)
         actions?.close()
         actions = null
         caseScan?.cancel()
         val current = state.value.status
-        if (current in setOf(AudioLink.Connecting, AudioLink.Syncing, AudioLink.Ready, AudioLink.Reconnecting)) {
+        if (runtime.controller === this &&
+            current in setOf(AudioLink.Connecting, AudioLink.Syncing, AudioLink.Ready, AudioLink.Reconnecting)) {
             disconnected(AudioLink.Disconnected)
         }
         bluetooth.closeProfiles()
@@ -200,7 +201,10 @@ internal class AudioScopeController(
     }
 
     private fun unavailable(reason: AudioError) {
-        runtime.jobs.stop()
+        runtime.jobs.release(this)
+        runtime.jobs.stop(this)
+        actions?.close()
+        actions = null
         bluetooth.closeProfiles()
         mutable.update { it.copy(permissionNeeded = reason == AudioError.Permission, bluetoothEnabled = false,
             devices = emptyList(), selected = null, battery = AudioBattery(), status = AudioLink.Disconnected,
@@ -220,38 +224,53 @@ internal class AudioScopeController(
             status = if (device.supportedCandidate) AudioLink.Connecting else AudioLink.Unsupported) }
         val queue = Channel<AudioAction>(1)
         actions = queue
-        runtime.jobs.start(scope) {
-            var reconnects = 0
-            while (true) {
-                var wasReady = false
-                try {
-                    runLink(device, queue) { wasReady = true }
-                    return@start
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: UnsupportedAudioDevice) {
-                    disconnected(AudioLink.Unsupported)
-                    endService()
-                    return@start
-                } catch (_: SecurityException) {
-                    unavailable(AudioError.Permission)
-                    return@start
-                } catch (failure: IOException) {
-                    if ((!wasReady && reconnects == 0) || reconnects >= 2) {
-                        disconnected(AudioLink.Error, if (failure is AudioHandshakeTimeout) AudioError.Timeout else AudioError.Connection)
+        if (!runtime.jobs.start(scope, this) {
+            try {
+                var reconnects = 0
+                while (true) {
+                    var wasReady = false
+                    try {
+                        runLink(device, queue) { wasReady = true }
+                        runtime.jobs.release(this)
                         endService()
                         return@start
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: UnsupportedAudioDevice) {
+                        disconnected(AudioLink.Unsupported)
+                        runtime.jobs.release(this)
+                        endService()
+                        return@start
+                    } catch (_: SecurityException) {
+                        unavailable(AudioError.Permission)
+                        return@start
+                    } catch (failure: IOException) {
+                        if ((!wasReady && reconnects == 0) || reconnects >= 2) {
+                            disconnected(AudioLink.Error, if (failure is AudioHandshakeTimeout) AudioError.Timeout else AudioError.Connection)
+                            runtime.jobs.release(this)
+                            endService()
+                            return@start
+                        }
+                        disconnected(AudioLink.Reconnecting)
+                        reconnects++
+                        delay(2000L * reconnects * reconnects)
                     }
-                    disconnected(AudioLink.Reconnecting)
-                    reconnects++
-                    delay(2000L * reconnects * reconnects)
+                }
+            } finally {
+                if (actions === queue) {
+                    queue.close()
+                    actions = null
                 }
             }
+        }) {
+            queue.close()
+            actions = null
         }
     }
 
     fun disconnect() {
-        runtime.jobs.stop()
+        runtime.jobs.release(this)
+        runtime.jobs.stop(this)
         actions?.close()
         actions = null
         disconnected(if (state.value.selected == null) AudioLink.Idle else AudioLink.Disconnected)

@@ -1,104 +1,73 @@
 # DroidLab Agent Handoff
 
-Concise coordination state for **Codex**, **Antigravity**, and **OpenCode**. Read `AGENTS.md`, `DROIDLAB_MASTER_CONTEXT.md`, and recent entries in [docs/PROGRESS.md](PROGRESS.md) before making changes.
+Concise coordination state for **Antigravity** (primary refinement agent), **Codex** (architectural/security escalation), and **OpenCode**. Read `AGENTS.md`, `DROIDLAB_MASTER_CONTEXT.md`, [ANTIGRAVITY_HANDOFF.md](ANTIGRAVITY_HANDOFF.md), [FINAL_QA_REPORT.md](FINAL_QA_REPORT.md), and recent entries in [PROGRESS.md](PROGRESS.md) before making changes.
 
-## 1. Current Verified Release
+## 1. Current Integrated Checkpoint
 
-- **Release:** `v0.6.2-alpha` (Git tag `v0.6.2-alpha` at `82fa65b`, published on GitHub under `GPL-3.0-or-later`)
-- **App identity:** `com.nammagamingtamil.droidlab` · `versionName "0.6.2-alpha"` · `versionCode 10` · `minSdk 29` · `compileSdk / targetSdk 34`
-- **Debug signer SHA-256:** `7bfa4430ed004bb6d6b257cdf7fd9494cab241cdc9bdd5729231013a18686ae2` (from primary `.local/android/debug.keystore`, distinct from `~/.android/debug.keystore`)
+- **Integrated source baseline:** `v0.7.1-alpha` (`ef42c1fcfe81cf04c63dbd7769ae9100fe082b81`, QA/release docs at `17871fe`), published source-only on `main` and `develop`.
+- **Active refinement candidate:** `v0.7.2-alpha` (`versionCode 13`) committed locally on `antigravity/refinement` (primary handset `RMX3853` physical checks complete; ready for design-system milestone / Phase C, kept local pending owner push approval).
+- **Latest downloadable APK prerelease:** `v0.6.2-alpha` (`82fa65b`). Verified `v0.7.2-alpha` release APK (`21,233,650` bytes, SHA-256 `b165f1a387d943cd5b873014fc0f16f147686926746ade3cfad36d7f9927be94` + local `.sha256`) and earlier `v0.7.1-alpha` artifacts stay local pending affected-device Play Protect verification ([PLAY_PROTECT.md](PLAY_PROTECT.md)).
+- **App identity:** `com.nammagamingtamil.droidlab` · `versionName "0.7.2-alpha"` · `versionCode 13` · `minSdk 29` · `compileSdk / targetSdk 34`.
+- **Signing identity:** Transitional public signer SHA-256 `7bfa4430ed004bb6d6b257cdf7fd9494cab241cdc9bdd5729231013a18686ae2` (`.local/android/debug.keystore`, distinct from `~/.android/debug.keystore`). Default `release` builds are unsigned; use `-PdroidlabTransitionalSigning=true` only for owner-approved compatibility builds ([RELEASE_SIGNING.md](RELEASE_SIGNING.md)).
 
 ## 2. Active Branches and Worktrees
 
-| Worktree | Branch | Base / HEAD | Status and owner |
+| Worktree | Branch | Base / HEAD | Role and state |
 | --- | --- | --- | --- |
-| Primary checkout (`Project DroidLab`) | `feature/systemlab` | `82fa65b` integrated release baseline | SystemLab development and handset verification. |
-| Antigravity worktree (`DroidLab-AG`) | `chore/ag-tooling` | `95a83fa` | Antigravity tooling branch. The independent worktree remains intact. |
+| Antigravity worktree (`DroidLab-AG`) | `antigravity/refinement` | Local `v0.7.2-alpha` checkpoint (on `17871fe`) | **Active refinement worktree:** `v0.7.2-alpha` reliability/power fixes verified on `RMX3853`; ready for design-system milestone (unpushed). |
+| Primary checkout (`Project DroidLab`) | `feature/systemlab` | `17871fe` + local docs edits | **Codex checkout (DO NOT MODIFY):** retained untouched; holds `.local/gradle/caches` read-only source. |
 
-- `main` holds verified release checkpoints (`82fa65b`).
-- `develop` (committed `82fa65b`) is the verified integration checkpoint; branch new feature/tooling work from `develop`.
+- `main` and `develop` are aligned at `17871fe` (with `chore/ag-tooling` `95a83fa` integrated).
 
 ## 3. Implemented Modules
 
 | Module | Status | Notes |
 | --- | --- | --- |
 | Foundation | Implemented (`0.1.0-alpha`) | Dashboard, `LabShell` navigation, profiles (`Normal`, `Exam`, `Coding`, `Sleep`), module visibility, Material 3 themes. |
-| NotiFlow | Implemented (`0.2.0-alpha`, updated `0.3.0-alpha`) | Notification listener, Room v2 history/rules, DataStore settings, simulation, insights, Activity launch fallback. |
+| NotiFlow | Implemented (`0.2.0` / `0.3.0-alpha`) | Protected listener, Room v2 history/rules, DataStore settings, simulation, insights, Activity launch fallback. |
 | FocusOS | Implemented (`0.3.0-alpha`) | Timed/Pomodoro sessions, elapsed-realtime recovery, profile override, Usage Access queries, limits, session-owned DND. |
 | FileLab & APK Lens | Implemented (`0.4.0` / `0.4.1-alpha`) | Scoped SAF explorer, ZIP create/extract, native `libarchive 3.8.11` RAR4/RAR5/TAR/TAR.GZ, APK inspection/export, SHA-256. |
 | AudioScope | Checkpoint (`0.5.1-alpha`) | `connectedDevice` foreground service RFCOMM control for paired realme Buds Air 7 (adapted from QuickBuds v6.5.1). |
-| DroidEngine | Partial | Focus sessions supply a temporary profile for NotiFlow rule evaluation; broader automation planned (`0.7`). |
-| ArchLink | Development branch (`0.6.0-alpha`, code 8) | LAN v8, certificate pairing, persistent service and paired ping/battery/MPRIS integration. See [ARCHLINK.md](ARCHLINK.md). |
-| SystemLab | Development branch (`0.7.0-alpha`, code 11) | See [SYSTEMLAB.md](SYSTEMLAB.md) for measurement and privacy scope. |
+| ArchLink | Integrated (`0.6.2-alpha`) | KDE Connect v8 LAN/DNS-SD discovery, mutual TLS pins, ping, text/URL/bidirectional file share (`ArchShareActivity`), MPRIS, desktop system volume. |
+| SystemLab | Integrated (`0.7.0-alpha` / `0.7.1-alpha`) | Device info, visible-screen live monitor, bounded user-initiated DNS/TCP/ICMP + `/24` calculator, privacy-redacted local report. |
+| DroidEngine | Partial | Focus sessions supply a temporary profile for NotiFlow rule evaluation; broader automation remains deferred. |
 
-## 4. Known Issues and Pending Verification
+## 4. Known Issues and Prioritized Backlog
 
-- **ArchLink:** Run `git log -1 --oneline feature/archlink` for the current checkpoint. Automatic hotspot discovery, mutual TLS, pairing in both directions, trust after relaunch, Home/return, ping, synthetic desktop Play/Pause and unpairing were verified with KDE Connect 26.08.3. The signer-matched shutdown build passed explicit stop and re-enable without a process restart, with AudioScope and A2DP active. Physical network loss, ordinary shared Wi-Fi and isolated DNS-SD-only discovery are pending. Notification synchronization remains pending. Use the owner’s desktop and synthetic media for testing.
-- **AudioScope:** Detailed LHDC negotiation (owner reported LHDC working; recorded handset diagnostics measured AAC 44.1 kHz / 16-bit), BLE-sourced case battery reading, and a fresh Nearby devices denial/recovery cycle remain pending.
-- **NotiFlow / FocusOS:** Handset checks remain open for automatic destructive rules with master switch enabled, elapsed snooze return, permission revocation/re-grant, valid external content-intent open (`YouTube`/`WhatsApp`), granted Usage Access measurement, DND policy edge cases, and delayed background completion alerts.
-- **Accessibility / UI:** TalkBack, large-font, and broader UI optimization remain pending (`docs/ROADMAP.md`).
+See [REFINEMENT_BACKLOG.md](REFINEMENT_BACKLOG.md) for full `P0`–`P3` and `Deferred` classification separating confirmed defects from unverified QA matrix entries:
+
+- **Distribution / Security gates:** Secondary affected-device Play Protect Enhanced Fraud Protection block ([PLAY_PROTECT.md](PLAY_PROTECT.md)), `ArchShareActivity` caller URI provenance review (beyond rejecting `${applicationId}*` and requiring `FLAG_GRANT_READ_URI_PERMISSION`) + malformed `Parcelable` runtime fuzzing, and production release key migration ([RELEASE_SIGNING.md](RELEASE_SIGNING.md)).
+- **Blocked / Hardware-dependent items:** Android 11 (`RMX2156`) battery-drain/overheating reproduction remains `BLOCKED` (device unavailable; note 556 MB available storage is a potential confounding factor, not a confirmed root cause). Connected `realme Buds Air7` A2DP playback switching/disconnect verification and live third-party `FLAG_ONE_SHOT` notification consumption remain open pending physical earbuds/app fixtures.
+- **Confirmed open functional defect:** ArchLink initial discovery contention when stock KDE Connect Android (`org.kde.kdeconnect_tp`) holds UDP/TCP `1716` (mitigated via UDP/mDNS/manual IPv4 discovery after refresh; shared trust survived upgrade).
+- **Next milestone readiness:** Ready for the UI/UX design-system & accessibility milestone (Phase C: `P2-3`, `P2-4`, `P3-1` in [REFINEMENT_BACKLOG.md](REFINEMENT_BACKLOG.md)), leaving remaining QA stress checks noted in [FINAL_QA_REPORT.md](FINAL_QA_REPORT.md).
 
 ## 5. Build and Test Commands
 
-In a linked worktree, never point writable `GRADLE_USER_HOME` or `ANDROID_USER_HOME` at another agent's `.local/` directory. Seed the worktree's gitignored `.local/` directory once from the primary checkout (`sh scripts/bootstrap-worktree.sh` auto-detects the primary checkout or accepts `[SOURCE_CHECKOUT]`):
+In `DroidLab-AG`, never point writable `GRADLE_USER_HOME` or `ANDROID_USER_HOME` at the primary checkout's `.local/` directory. Ensure `.local/` is seeded (`sh scripts/bootstrap-worktree.sh`) and run:
 
 ```sh
-sh scripts/bootstrap-worktree.sh
-
 export JAVA_HOME=/path/to/jdk-17
 export ANDROID_HOME="$HOME/Android/Sdk"
 export GRADLE_USER_HOME="$PWD/.local/gradle"
 export GRADLE_RO_DEP_CACHE="/path/to/primary-checkout/.local/gradle/caches"
 export ANDROID_USER_HOME="$PWD/.local/android"
-```
 
-Run verification:
-
-```sh
 sh scripts/prepare-filelab-native.sh
-./gradlew --offline :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain
+./gradlew --offline -PdroidlabTransitionalSigning=true clean :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease --console=plain
 bash scripts/test-filelab-native.sh
 python3 scripts/verify-filelab-fixtures.py
 ```
 
-Inspect APK signing/metadata before any owner-approved handset install:
-
-```sh
-"$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
-"$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 5
-```
-
 ## 6. Relevant Skills
 
-- **Workspace (tracked in `.agents/skills/`):** `droidlab-build`, `droidlab-adb-testing`, `droidlab-regression`, `droidlab-ui-ux`, `droidlab-agent-handoff`, `droidlab-release`. Other entries under `.agents/` remain ignored by `.gitignore`.
-- **Global (`~/.agents/skills/`):** `using-superpowers`, `using-git-worktrees`, `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `writing-skills`, `skill-creator`, `finishing-a-development-branch`, `git-commit`, `code-mentor`, `writing-plans`, `executing-plans`, `requesting-code-review`, `receiving-code-review`.
+- **Workspace (`.agents/skills/`):** `droidlab-build`, `droidlab-adb-testing`, `droidlab-regression`, `droidlab-ui-ux`, `droidlab-agent-handoff`, `droidlab-release`.
+- **Workspace discovery note:** Open the IDE/session directly in `DroidLab-AG` so Antigravity's active workspace root and automatic `<skills>` injection resolve to `DroidLab-AG/.agents/skills/` rather than `Project DroidLab/.agents/skills/`.
+- **Global (`~/.agents/skills/`):** `using-superpowers`, `using-git-worktrees`, `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `finishing-a-development-branch`, `git-commit`, `code-mentor`, `writing-plans`, `executing-plans`, `requesting-code-review`, `receiving-code-review`.
 
-## 7. Rules for Switching Between Codex, Antigravity, and OpenCode
+## 7. Rules for Switching Between Antigravity, Codex, and OpenCode
 
-1. **Role separation:** Codex owns primary feature implementation; Antigravity owns independent verification, developer tooling, UI refinement, and targeted fixes; OpenCode assists as directed by the owner.
-2. **Worktree isolation:** Each agent operates in its own checkout/worktree (`git worktree list`). Never switch, reset, clean, or edit another agent's uncommitted working tree.
-3. **Cache & signing safety:** Keep `.local/`, `*.keystore`, APKs, databases, credentials, and device serials out of Git. Never install an APK signed with a different debug certificate (`~/.android/debug.keystore` differs from the project `.local/android/debug.keystore`).
+1. **Role separation:** Antigravity owns refinement (bug fixes, UI/UX, design consistency, accessibility, performance, regression testing, maintenance); Codex is reserved for major architectural problems, complex security issues, and substantial new features; OpenCode assists as directed by the owner.
+2. **Worktree isolation:** Never switch, reset, clean, or edit another agent's checkout (`Project DroidLab` vs `DroidLab-AG`).
+3. **Cache & signing safety:** Keep `.local/`, `*.keystore`, APKs, databases, credentials, and device serials out of Git. Never install an APK signed with a mismatched certificate.
 4. **Approval gates (`AGENTS.md`):** Do not run `sudo`, install system packages, download external artifacts, install APKs onto the phone, commit, or push to GitHub without explicit owner approval.
-5. **Handoff discipline:** Before ending a session, update `docs/PROGRESS.md` with exact commands, observed test/lint/APK results, blockers, and next steps, and refresh `docs/HANDOFF.md` if branch, release, or issue state changed.
-
-
-## v0.6.1-alpha integration stage
-
-Recovery checkpoint `1425dab` preserves the verified connection foundation. The current stage adapts the upstream text/URL share packets and MPRIS seek. Continue with authenticated payload channels and FileLab storage grants, remote input, and NotiFlow forwarding with per-peer opt-in. See the full [upstream plugin inventory](ARCHLINK.md#pinned-android-plugin-inventory) and [physical verification log](PROGRESS.md).
-
-
-## v0.6.2-alpha stabilization
-
-The local recovery point before stabilization is `0a17609`. See [PROGRESS.md](PROGRESS.md) for the actual file and PipeWire checks. Publication requires the file-transfer, system-volume and stability gates and explicit owner approval.
-
-## v0.7.0-alpha SystemLab
-
-The local `feature/systemlab` checkpoint builds app version 0.7.0-alpha (11) on the published `82fa65b` baseline. The tested APK SHA-256 is `7f5cf3f8da04ff671922f3d4f26ec6eb21c91880fed2d8e57921913e1816ff9c`. See [SystemLab](SYSTEMLAB.md) for supported metrics, [PROGRESS.md](PROGRESS.md) for 94 JVM tests and handset evidence, and the branch tip for exact source. AudioScope stayed active during SystemLab. The saved ArchLink desktop was offline during its fresh smoke check. The development checkpoint remains local.
-
-## v0.7.1-alpha release readiness
-
-Application commit `ef42c1fcfe81cf04c63dbd7769ae9100fe082b81` builds v0.7.1-alpha (12). The owner approved Option B. GitHub `main` and `develop` carry the integrated source and QA documentation. The latest downloadable APK remains v0.6.2-alpha. The tested APK, checksums and Corresponding Source bundle are retained locally.
-
-The primary phone installed the exact candidate normally with Play Protect enabled after an ADB verification rejection. The affected secondary phone was unavailable, so Enhanced Fraud Protection in the original internet-sideload workflow remains unresolved. ArchLink's saved peer initially stayed offline while the original KDE Connect Android app was active. Temporarily stopping that client restored discovery, and the established link survived reopening it. See [Final QA](FINAL_QA_REPORT.md) for remaining functional and stress tests, share URI provenance and advisory coverage gaps, and [Play Protect](PLAY_PROTECT.md) for evidence and the appeal draft.
-
-Start independent refinement from `origin/develop` using the [Antigravity handoff](ANTIGRAVITY_HANDOFF.md). Keep signing and data boundaries intact. The existing Android signing identity is preserved. [Release signing](RELEASE_SIGNING.md)
+5. **Handoff discipline:** Update `docs/PROGRESS.md` and `docs/HANDOFF.md` / `docs/REFINEMENT_BACKLOG.md` before ending a session.

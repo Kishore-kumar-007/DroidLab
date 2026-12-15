@@ -3,6 +3,7 @@ package com.nammagamingtamil.droidlab.feature.audioscope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -37,5 +38,30 @@ class AudioSessionJobsTest {
         owner.stop()
         assertTrue(owner.start(this) { assertTrue(ended) })
         yield()
+    }
+
+    @Test fun staleOwnerStopDoesNotCancelNewerSessionAndReleaseAllowsImmediateReconnect() = runBlocking {
+        val jobs = AudioSessionJobs()
+        val firstOwner = Any()
+        val secondOwner = Any()
+        val cleanupFinished = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+        val releaseReady = CompletableDeferred<Unit>()
+
+        assertTrue(jobs.start(this, firstOwner) {
+            jobs.release(firstOwner)
+            releaseReady.complete(Unit)
+            delay(30)
+            cleanupFinished.complete(Unit)
+        })
+        releaseReady.await()
+        assertTrue(jobs.start(this, secondOwner) {
+            assertTrue(cleanupFinished.isCompleted)
+            secondStarted.complete(Unit)
+            awaitCancellation()
+        })
+        jobs.stop(firstOwner)
+        secondStarted.await()
+        jobs.stop(secondOwner)
     }
 }

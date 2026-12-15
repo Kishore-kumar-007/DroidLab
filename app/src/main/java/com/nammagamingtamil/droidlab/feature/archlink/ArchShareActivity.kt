@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nammagamingtamil.droidlab.BuildConfig
 import com.nammagamingtamil.droidlab.R
 import com.nammagamingtamil.droidlab.core.designsystem.LabTheme
 import com.nammagamingtamil.droidlab.core.designsystem.useDarkTheme
@@ -37,7 +38,10 @@ class ArchShareActivity : ComponentActivity() {
                 Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
                 else -> emptyList()
             }.distinct().also { uris ->
-                if (uris.size > 32 || uris.any { !validShareStream(it.scheme, it.authority) }) {
+                if (uris.size > 32 ||
+                    (uris.isNotEmpty() && !hasStreamReadGrant(intent.flags, callingPackage == packageName)) ||
+                    uris.any { !validShareStream(it.scheme, it.authority) }
+                ) {
                     finish()
                     return
                 }
@@ -47,7 +51,7 @@ class ArchShareActivity : ComponentActivity() {
             finish()
             return
         }
-        val shared = if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+        val shared = if (intent.action == Intent.ACTION_SEND && isPlainTextMime(intent.type)) {
             runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
         } else null
         if (streams.isEmpty() && (shared == null || ArchShare.packet(shared) == null)) {
@@ -104,5 +108,19 @@ class ArchShareActivity : ComponentActivity() {
     }
 }
 
-internal fun validShareStream(scheme: String?, authority: String?): Boolean =
-    scheme == "content" && !authority.isNullOrBlank()
+internal fun isPlainTextMime(mimeType: String?): Boolean =
+    mimeType?.substringBefore(';')?.trim()?.equals("text/plain", ignoreCase = true) == true
+
+internal fun hasStreamReadGrant(flags: Int, samePackageCaller: Boolean): Boolean =
+    samePackageCaller || (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+
+internal fun validShareStream(
+    scheme: String?,
+    authority: String?,
+    ownAppId: String = BuildConfig.APPLICATION_ID,
+): Boolean {
+    if (scheme != "content" || authority.isNullOrBlank()) return false
+    val normalized = authority.lowercase(java.util.Locale.ROOT)
+    val own = ownAppId.lowercase(java.util.Locale.ROOT)
+    return normalized != own && !normalized.startsWith("$own.")
+}

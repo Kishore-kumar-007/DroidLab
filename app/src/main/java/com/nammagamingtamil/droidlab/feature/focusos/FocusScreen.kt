@@ -82,11 +82,22 @@ fun FocusScreen(store: FocusStore, base: Profile) {
                         configs.value.orEmpty()[it] ?: FocusConfig()
                     }, run)
                     FocusTab.Profiles -> ProfileView(store, base, configs.value.orEmpty(), run)
-                    FocusTab.History -> HistoryView(store, history.value.orEmpty(), (configs.value.orEmpty()[base] ?: FocusConfig()).focusGoal, run)
+                    FocusTab.History -> HistoryView(store, history.value.orEmpty(),
+                        focusGoalForView(current.value, base, base, configs.value.orEmpty()), run)
                 }
             }
         }
     }
+}
+
+internal fun focusGoalForView(
+    session: FocusSession?,
+    base: Profile,
+    selected: Profile,
+    configs: Map<Profile, FocusConfig>,
+): Int {
+    val activeProfile = session?.effectiveProfile(base) ?: selected
+    return (configs[activeProfile] ?: FocusConfig()).focusGoal
 }
 
 @Composable
@@ -136,7 +147,8 @@ private fun TimerView(store: FocusStore, session: FocusSession?, base: Profile, 
                 TextButton(onClick = { run { store.finish(cancel = true) } }) { Text(stringResource(R.string.nf_cancel)) }
             }
         }
-        Text(stringResource(R.string.fo_focus_goal_progress, (history.filter { it.end >= usageDay() }.sumOf { it.focused } / MINUTE).toInt(), config.focusGoal))
+        Text(stringResource(R.string.fo_focus_goal_progress, (history.filter { it.end >= usageDay() }.sumOf { it.focused } / MINUTE).toInt(),
+            focusGoalForView(session, base, profile, configs)))
         history.firstOrNull()?.let {
             Text(stringResource(if (it.complete) R.string.fo_last_complete else R.string.fo_last_interrupted, (it.focused / MINUTE).toInt()))
         }

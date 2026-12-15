@@ -1,4 +1,12 @@
 # Changelog
+## 0.7.2-alpha (reliability and power refinement)
+
+- Remove the unconditional 15-second background cleanup/Room-write loop in `NotiListener`, replacing it with one-shot pending-request expiry scheduling; shorten `ArchMdns` multicast lock timeout to 12 seconds with synchronous main-thread teardown; cap failed UI flow observation retries in `observe()`.
+- Fix `ArchLinkService.connected()` peer replacement to cancel active `fileJob` and clear queued offers; separate incoming ping notices from `state.error`; report `SEND_FILES` failures visibly; support `text/plain` MIME parameters and reject DroidLab's internal `FileProvider` authority in `ArchShareActivity`.
+- Fix `AudioScope` reconnect blocking and stale teardown cancellation via owner-fenced `AudioSessionJobs`, immediate `runtime.controller` release on `finishSession()`, and `actions` queue cleanup.
+- Validate explicit actions in `FocusAlarm`, use corruption-safe Gson decoding in `FocusStore` without erasing stored sessions/history/limits, and show the active session's effective profile goal in `FocusScreen`.
+- Fix `FileLabModel` chained `run()` callbacks via `FileTaskRunner` state completion before callback invocation; distinguish `NotiFlow` notification-intent opening vs app-launch fallback, track consumed `PendingIntent`s, and show feedback when an original notification action is unavailable.
+
 ## 0.7.1-alpha (development candidate)
 
 - Harden the exported ArchLink share target and establish a non-debuggable release build.

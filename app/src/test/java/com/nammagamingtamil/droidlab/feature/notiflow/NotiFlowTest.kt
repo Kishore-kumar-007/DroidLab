@@ -1,10 +1,15 @@
 package com.nammagamingtamil.droidlab.feature.notiflow
 
+import com.nammagamingtamil.droidlab.feature.notiflow.capture.ConsumedIntentTracker
+import com.nammagamingtamil.droidlab.feature.notiflow.capture.PendingExpiryScheduler
 import com.nammagamingtamil.droidlab.feature.notiflow.domain.*
 import com.nammagamingtamil.droidlab.feature.notiflow.data.Metric
 import com.nammagamingtamil.droidlab.feature.notiflow.data.Summary
 import com.nammagamingtamil.droidlab.feature.notiflow.data.summarize
 import java.time.LocalTime
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -81,5 +86,32 @@ class NotiFlowTest {
     @Test fun simulationReturnsDecisionsWithoutExecutingActions() {
         val result = preview(dismiss, listOf(message to noon, Notice("other.app") to noon))
         assertEquals(listOf(0), result)
+    }
+
+    @Test fun pendingIntentTrackerHidesConsumedIntentUntilUpdated() {
+        val tracker = ConsumedIntentTracker<Any>()
+        val first = Any()
+        val updated = Any()
+        assertFalse(tracker.isConsumed("k1", first))
+        tracker.markConsumed("k1", first)
+        assertTrue(tracker.isConsumed("k1", first))
+        assertFalse(tracker.isConsumed("k1", updated))
+        tracker.clearIfChanged("k1", updated)
+        assertFalse(tracker.isConsumed("k1", first))
+    }
+
+    @Test fun pendingExpirySchedulerRunsFollowUpPassForOverlappingRequests() = runBlocking {
+        var runs = 0
+        val scheduler = PendingExpiryScheduler(delayMillis = 15L) { waitMs, block ->
+            launch {
+                delay(waitMs)
+                block()
+            }
+        }
+        scheduler.request { runs++ }
+        scheduler.request { runs++ }
+        delay(60L)
+        assertEquals(2, runs)
+        scheduler.cancel()
     }
 }

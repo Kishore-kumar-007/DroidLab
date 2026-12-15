@@ -4,6 +4,9 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.util.zip.ZipFile
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -103,5 +106,25 @@ class FileLabTest {
             cleanOnFailure({ removed++ }) { throw java.util.concurrent.CancellationException() }
         }
         assertEquals(2, removed)
+    }
+
+    @Test fun taskRunnerAllowsChainedOperationFromResultCallback() = runBlocking {
+        val runner = FileTaskRunner(this, Dispatchers.Unconfined)
+        val states = mutableListOf<FileTaskState>()
+        val secondDone = CompletableDeferred<String>()
+        assertTrue(runner.run(
+            work = { "first" },
+            onState = { states += it },
+            result = { first ->
+                assertFalse(states.last().busy)
+                assertTrue(runner.run(
+                    work = { "$first->second" },
+                    onState = { states += it },
+                    result = { secondDone.complete(it) },
+                ))
+            },
+        ))
+        assertEquals("first->second", secondDone.await())
+        assertFalse(states.last().busy)
     }
 }

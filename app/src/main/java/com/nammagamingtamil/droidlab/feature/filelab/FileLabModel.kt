@@ -2,6 +2,7 @@ package com.nammagamingtamil.droidlab.feature.filelab
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,9 @@ import com.nammagamingtamil.droidlab.R
 import java.io.IOException
 import java.util.zip.ZipException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -26,6 +30,82 @@ internal data class FileTaskState(
     @StringRes val message: Int? = null,
 )
 
+internal class FileTaskRunner(
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val nowMs: () -> Long = { SystemClock.elapsedRealtime() },
+) {
+    private var job: Job? = null
+
+    fun <T> run(
+        work: (progress: (Long) -> Unit) -> T,
+        @StringRes success: Int? = null,
+        @StringRes ioError: Int = R.string.fl_io_error,
+        @StringRes operation: Int = R.string.fl_working,
+        onState: (FileTaskState) -> Unit,
+        result: (T) -> Unit = {},
+    ): Boolean {
+        if (job?.isActive == true) return false
+        onState(FileTaskState(busy = true, operation = operation))
+        var launched: Job? = null
+        launched = scope.launch(start = CoroutineStart.LAZY) {
+            var outcome: Result<T>? = null
+            var failureMessage: Int? = null
+            try {
+                val value = withContext(io) {
+                    var total = 0L
+                    var lastUpdate = 0L
+                    work { amount ->
+                        ensureActive()
+                        total += amount
+                        val now = nowMs()
+                        if (now - lastUpdate >= 120 && amount != 0L) {
+                            onState(FileTaskState(busy = true, bytes = total, operation = operation))
+                            lastUpdate = now
+                        }
+                    }
+                }
+                outcome = Result.success(value)
+            } catch (cancelled: CancellationException) {
+                failureMessage = R.string.fl_cancelled
+                throw cancelled
+            } catch (e: Exception) {
+                failureMessage = when (e) {
+                    is InvalidName -> R.string.fl_invalid_name
+                    is NameTaken -> R.string.fl_duplicate
+                    is UnsupportedArchive -> R.string.fl_unsupported_archive
+                    is InvalidArchive, is ZipException -> R.string.fl_bad_archive
+                    is LimitExceeded -> R.string.fl_limit
+                    is PartialOutput -> R.string.fl_partial
+                    is MoveUnsupported -> R.string.fl_move_unsupported
+                    is SecurityException -> R.string.fl_access_lost
+                    is IOException -> ioError
+                    else -> ioError
+                }
+            } finally {
+                if (job === launched) {
+                    job = null
+                    onState(FileTaskState(busy = false, cancelling = false, message = failureMessage))
+                }
+            }
+            outcome?.onSuccess { value ->
+                onState(FileTaskState(busy = false, cancelling = false, message = success))
+                result(value)
+            }
+        }
+        job = launched
+        launched.start()
+        return true
+    }
+
+    fun cancel(onCancelling: () -> Unit) {
+        if (job?.isActive == true) {
+            onCancelling()
+            job?.cancel()
+        }
+    }
+}
+
 internal class FileLabModel(app: Application) : AndroidViewModel(app) {
     val explorer = ExplorerState()
     val archives = ArchiveState()
@@ -35,7 +115,7 @@ internal class FileLabModel(app: Application) : AndroidViewModel(app) {
     val apk = ApkLens(app, documents)
     private val mutable = MutableStateFlow(FileTaskState())
     val task = mutable.asStateFlow()
-    private var job: Job? = null
+    private val runner = FileTaskRunner(viewModelScope)
 
     fun browse(uri: Uri, label: String? = null, opened: () -> Unit = {}) {
         val large = archives.large
@@ -59,51 +139,22 @@ internal class FileLabModel(app: Application) : AndroidViewModel(app) {
         @StringRes operation: Int = R.string.fl_working,
         result: (T) -> Unit = {},
     ) {
-        if (job?.isCompleted == false) return
-        mutable.value = FileTaskState(busy = true, operation = operation)
-        job = viewModelScope.launch {
-            try {
-                val value = withContext(Dispatchers.IO) {
-                    var total = 0L
-                    var lastUpdate = 0L
-                    work { amount ->
-                        ensureActive()
-                        total += amount
-                        val now = android.os.SystemClock.elapsedRealtime()
-                        if (now - lastUpdate >= 120 && amount != 0L) {
-                            mutable.update { it.copy(bytes = total) }
-                            lastUpdate = now
-                        }
-                    }
+        runner.run(
+            work = work,
+            success = success,
+            ioError = ioError,
+            operation = operation,
+            onState = { next ->
+                mutable.update { prev ->
+                    if (next.busy) next.copy(cancelling = prev.cancelling)
+                    else next
                 }
-                mutable.value = FileTaskState(message = success)
-                result(value)
-            } catch (cancelled: CancellationException) {
-                message(R.string.fl_cancelled)
-                throw cancelled
-            } catch (e: Exception) {
-                message(when (e) {
-                    is InvalidName -> R.string.fl_invalid_name
-                    is NameTaken -> R.string.fl_duplicate
-                    is UnsupportedArchive -> R.string.fl_unsupported_archive
-                    is InvalidArchive, is ZipException -> R.string.fl_bad_archive
-                    is LimitExceeded -> R.string.fl_limit
-                    is PartialOutput -> R.string.fl_partial
-                    is MoveUnsupported -> R.string.fl_move_unsupported
-                    is SecurityException -> R.string.fl_access_lost
-                    is IOException -> ioError
-                    else -> ioError
-                })
-            } finally {
-                mutable.update { it.copy(busy = false, cancelling = false) }
-            }
-        }
+            },
+            result = result,
+        )
     }
 
     fun cancel() {
-        if (job?.isActive == true) {
-            mutable.update { it.copy(cancelling = true) }
-            job?.cancel()
-        }
+        runner.cancel { mutable.update { it.copy(cancelling = true) } }
     }
 }

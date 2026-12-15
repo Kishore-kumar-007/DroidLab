@@ -23,8 +23,15 @@ class NotiListener : NotificationListenerService() {
     private val jobs = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val active = mutableMapOf<String, StatusBarNotification>()
     private val identities = mutableMapOf<String, String>()
+    private val consumedIntents = ConsumedIntentTracker<android.app.PendingIntent>()
     private var enabled = false
     private var settingsJob: Job? = null
+    private val pendingExpiry = PendingExpiryScheduler { waitMs, block ->
+        scope.launch {
+            delay(waitMs)
+            block()
+        }
+    }
     private var epoch = 0
 
     override fun onCreate() {
@@ -41,11 +48,11 @@ class NotiListener : NotificationListenerService() {
                 }
             }
         }
-        scope.launch {
-            while (isActive) {
-                delay(15_000)
-                enqueue { repository.clean(access.preferences.settings.first().days) }
-            }
+    }
+
+    private fun schedulePendingExpiry() {
+        pendingExpiry.request {
+            enqueue { repository.clean(access.preferences.settings.first().days) }
         }
     }
 
@@ -63,6 +70,7 @@ class NotiListener : NotificationListenerService() {
                 if (!enabled) {
                     active.clear()
                     identities.clear()
+                    consumedIntents.clear()
                     publish()
                 }
                 val old = previous
@@ -112,6 +120,7 @@ class NotiListener : NotificationListenerService() {
     private fun disconnect() {
         epoch++
         settingsJob?.cancel()
+        pendingExpiry.cancel()
         enabled = false
         if (access.listener === this) {
             access.listener = null
@@ -121,6 +130,7 @@ class NotiListener : NotificationListenerService() {
         }
         active.clear()
         identities.clear()
+        consumedIntents.clear()
         publish()
     }
 
@@ -128,6 +138,7 @@ class NotiListener : NotificationListenerService() {
         if (!enabled || !access.connected.value) return
         val key = digest(sbn.key)
         active[key] = sbn
+        consumedIntents.clearIfChanged(key, sbn.notification.contentIntent)
         val session = epoch
         enqueue { capture(sbn, imported = false, session) }
     }
@@ -136,6 +147,7 @@ class NotiListener : NotificationListenerService() {
         val key = digest(sbn.key)
         active.remove(key)
         identities.remove(key)
+        consumedIntents.remove(key)
         publish()
         enqueue { dao.latest(key)?.takeIf { it.state == "active" }?.let { markRemoved(it, reason) } }
     }
@@ -242,8 +254,19 @@ class NotiListener : NotificationListenerService() {
         if (base == null) repository.clean(settings.days, now)
     }
 
-    fun contentIntent(entry: Entry): android.app.PendingIntent? =
-        if (identities[entry.key] == entry.id) active[entry.key]?.notification?.contentIntent else null
+    fun contentIntent(entry: Entry): android.app.PendingIntent? {
+        if (identities[entry.key] != entry.id) return null
+        val intent = active[entry.key]?.notification?.contentIntent ?: return null
+        return intent.takeUnless { consumedIntents.isConsumed(entry.key, it) }
+    }
+
+    fun markIntentConsumed(entry: Entry, intent: android.app.PendingIntent) {
+        if (identities[entry.key] != entry.id) return
+        if (active[entry.key]?.notification?.contentIntent === intent) {
+            consumedIntents.markConsumed(entry.key, intent)
+            publish()
+        }
+    }
 
     fun manual(entry: Entry, action: Action, minutes: Int): Boolean {
         if (identities[entry.key] != entry.id || active[entry.key]?.isClearable != true) return false
@@ -282,6 +305,7 @@ class NotiListener : NotificationListenerService() {
         }
         try {
             if (action == Action.Snooze) snoozeNotification(sbn.key, duration) else cancelNotification(sbn.key)
+            schedulePendingExpiry()
         } catch (_: RuntimeException) {
             repository.change(entry.id) { it.copy(outcome = "failed", guardUntil = 0) }
         }
@@ -291,7 +315,8 @@ class NotiListener : NotificationListenerService() {
         if (access.listener !== this) return
         access.live.value = identities.mapNotNull { (key, id) ->
             val sbn = active[key] ?: return@mapNotNull null
-            id to ActiveActions(sbn.notification.contentIntent != null, sbn.isClearable && !protected(sbn))
+            val intent = sbn.notification.contentIntent
+            id to ActiveActions(intent != null && !consumedIntents.isConsumed(key, intent), sbn.isClearable && !protected(sbn))
         }.toMap()
     }
 

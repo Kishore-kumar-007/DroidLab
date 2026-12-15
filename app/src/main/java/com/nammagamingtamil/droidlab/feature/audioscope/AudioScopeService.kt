@@ -16,6 +16,7 @@ import com.nammagamingtamil.droidlab.app.LabApplication
 import com.nammagamingtamil.droidlab.app.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -28,6 +29,7 @@ internal class AudioScopeService : Service() {
     private val runtime get() = app.audioScope
     private lateinit var controller: AudioScopeController
     private var foregroundStarted = false
+    private var notificationJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -51,6 +53,7 @@ internal class AudioScopeService : Service() {
             finishSession()
             return START_NOT_STICKY
         }
+        runtime.controller = controller
         controller.start()
         controller.connect(deviceId)
         return START_NOT_STICKY
@@ -68,7 +71,8 @@ internal class AudioScopeService : Service() {
             return false
         }
         foregroundStarted = true
-        scope.launch {
+        notificationJob?.cancel()
+        notificationJob = scope.launch {
             runtime.state.map { it.selected?.name to it.status }.distinctUntilChanged().collect { (name, status) ->
                 if (foregroundStarted) manager.notify(NOTIFICATION, notification(name, status))
             }
@@ -97,6 +101,9 @@ internal class AudioScopeService : Service() {
 
     private fun finishSession() {
         foregroundStarted = false
+        notificationJob?.cancel()
+        notificationJob = null
+        if (runtime.controller === controller) runtime.controller = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

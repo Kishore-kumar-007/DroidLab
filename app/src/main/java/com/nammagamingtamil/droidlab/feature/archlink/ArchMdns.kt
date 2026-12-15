@@ -95,7 +95,7 @@ internal class ArchMdns(context: Context, private val onAddress: (Inet4Address) 
                 } else {
                     nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
                 }
-                handler.postDelayed(timeout, 30_000)
+                handler.postDelayed(timeout, 12_000)
             }.onFailure { stopDiscovery() }
         }
     }
@@ -108,12 +108,13 @@ internal class ArchMdns(context: Context, private val onAddress: (Inet4Address) 
     }
 
     fun close() {
-        handler.post {
+        val shutdown = {
             closed = true
             stopDiscovery()
             registration?.let { runCatching { nsd.unregisterService(it) } }
             registration = null
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) shutdown() else handler.post(shutdown)
     }
 
     private companion object {

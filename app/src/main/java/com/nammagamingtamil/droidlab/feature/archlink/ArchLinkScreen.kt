@@ -72,7 +72,8 @@ internal fun ArchLinkScreen() {
                     ArchStatus.Failed -> R.string.al_failed
                 }
                 Text(stringResource(message))
-                state.error?.let { Text(stringResource(it)) }
+                state.notice?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.primary) }
+                state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 FlowRow {
                     TextButton({
                         if (ArchLinkService.active == null) ArchLinkService.start(context)
@@ -315,7 +316,9 @@ private fun ArchDesktopVolume(card: ArchDeviceCard) {
 private fun ArchFileControls(card: ArchDeviceCard) {
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-        if (it.isNotEmpty()) ArchLinkService.submitFiles(context, card.id, it)
+        if (it.isNotEmpty() && !ArchLinkService.submitFiles(context, card.id, it)) {
+            android.widget.Toast.makeText(context, R.string.al_share_failed, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
     if (card.canShareText) TextButton({ picker.launch(arrayOf("*/*")) }, enabled = card.transfer?.running != true) {
         Text(stringResource(R.string.al_send_files))

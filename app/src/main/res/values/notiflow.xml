@@ -152,4 +152,5 @@
   <string name="nf_draft_explain">Save a disabled draft for review in Rules.</string>
   <string name="nf_suggestion_saved">Disabled rule saved.</string>
     <string name="nf_open_error">Could not open this notification or its originating app.</string>
+    <string name="nf_open_fallback">Notification action is no longer available; opened the app instead.</string>
 </resources>

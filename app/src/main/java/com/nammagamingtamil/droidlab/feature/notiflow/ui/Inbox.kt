@@ -116,6 +116,7 @@ private fun EntryCard(entry: Entry, live: ActiveActions?, access: NotiAccess, ru
     var minutes by rememberSaveable(entry.id) { mutableStateOf("") }
     val repository = access.repository
     val openError = stringResource(R.string.nf_open_error)
+    val openFallback = stringResource(R.string.nf_open_fallback)
     val context = LocalContext.current
     val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, entry.pkg) {
         value = withContext(Dispatchers.IO) {
@@ -180,9 +181,15 @@ private fun EntryCard(entry: Entry, live: ActiveActions?, access: NotiAccess, ru
             }
             TextButton(onClick = {
                 val activity = context.hostActivity()
-                if (activity != null && access.open(activity, entry)) {
-                    run { repository.change(entry.id) { it.copy(read = true) } }
-                } else run { messages.showSnackbar(openError) }
+                when (if (activity != null) access.open(activity, entry) else OpenOutcome.Unavailable) {
+                    OpenOutcome.OpenedNotification, OpenOutcome.OpenedApp ->
+                        run { repository.change(entry.id) { it.copy(read = true) } }
+                    OpenOutcome.OpenedAppFallback -> run {
+                        repository.change(entry.id) { it.copy(read = true) }
+                        messages.showSnackbar(openFallback)
+                    }
+                    OpenOutcome.Unavailable -> run { messages.showSnackbar(openError) }
+                }
             }) { Text(stringResource(if (live?.open == true) R.string.nf_open_notification else R.string.nf_open_app)) }
             if (live?.clearable == true && !entry.critical) {
                 OutlinedButton(onClick = { report(access.request(entry, Action.Dismiss, 0)) }) {

@@ -26,10 +26,22 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class ArchStatus { Off, Starting, Running, NoNetwork, Failed }
+internal object ArchPeerSlot {
+    inline fun replace(
+        cancelTransfer: () -> Unit,
+        clearQueue: () -> Unit,
+        closePeer: () -> Unit,
+    ) {
+        cancelTransfer()
+        clearQueue()
+        closePeer()
+    }
+}
 internal data class ArchDeviceCard(
     val id: String,
     val name: String,
@@ -52,7 +64,10 @@ internal data class ArchViewState(
     val error: Int? = null,
     val displayName: String = "",
     val receiveFiles: Boolean = false,
-)
+    val notice: Int? = null,
+) {
+    fun withPingNotice(message: Int) = copy(notice = message)
+}
 
 internal class ArchLinkService : Service() {
     private class Link(val peer: ArchPeer, var paired: Boolean) {
@@ -84,6 +99,7 @@ internal class ArchLinkService : Service() {
     private var displayName = "DroidLab"
     private var status = ArchStatus.Starting
     private var error: Int? = null
+    private var notice: Int? = null
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) { scope.launch { syncNetwork() } }
         override fun onLost(network: Network) { scope.launch { syncNetwork() } }
@@ -102,10 +118,18 @@ internal class ArchLinkService : Service() {
             if (active === this) {
                 val id = intent.getStringExtra("peer")
                 val clip = intent.clipData
-                if (id != null && clip != null && clip.itemCount in 1..32) {
-                    sendFiles(id, (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri })
+                val uris = if (clip != null && clip.itemCount in 1..32) {
+                    (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+                } else emptyList()
+                if (id == null || uris.isEmpty() || uris.any { !validShareStream(it.scheme, it.authority, packageName) } || !sendFiles(id, uris)) {
+                    error = R.string.al_share_failed
+                    publish()
+                } else {
+                    error = null
+                    publish()
                 }
             } else {
+                mutable.update { it.copy(error = R.string.al_share_failed) }
                 stopSelf()
             }
             return START_NOT_STICKY
@@ -241,8 +265,14 @@ internal class ArchLinkService : Service() {
         }
         val link = Link(peer, paired)
         links.put(peer.id, link)?.let { old ->
-            old.timeout?.cancel()
-            old.peer.close()
+            ArchPeerSlot.replace(
+                cancelTransfer = { old.fileJob?.cancel() },
+                clearQueue = { old.incomingFiles.clear() },
+                closePeer = {
+                    old.timeout?.cancel()
+                    old.peer.close()
+                },
+            )
         }
         if (paired) {
             knownNames[peer.id] = peer.name
@@ -292,7 +322,7 @@ internal class ArchLinkService : Service() {
         if (packet.type !in ArchMedia.INCOMING) return
         when (val update = ArchMedia.decode(packet)) {
             is ArchMediaUpdate.Battery -> link.battery = update
-            is ArchMediaUpdate.Ping -> error = R.string.al_ping_received
+            is ArchMediaUpdate.Ping -> notice = R.string.al_ping_received
             is ArchMediaUpdate.Players -> {
                 link.listedPlayers = update.ids.toSet()
                 link.players.keys.retainAll(link.listedPlayers)
@@ -356,6 +386,7 @@ internal class ArchLinkService : Service() {
 
     fun discover(address: String?) {
         error = null
+        notice = null
         val link = transport
         if (link == null) {
             startTransport()
@@ -577,7 +608,7 @@ internal class ArchLinkService : Service() {
         val offline = remembered.filterNot { it in links }.sorted().map { id ->
             ArchDeviceCard(id, knownNames[id] ?: id.take(8), false, true)
         }
-        mutable.value = ArchViewState(status, connected + offline, error, displayName, receiveFiles)
+        mutable.value = ArchViewState(status, connected + offline, error, displayName, receiveFiles, notice)
     }
 
     private fun startNotification() {
@@ -642,18 +673,23 @@ internal class ArchLinkService : Service() {
         }
 
         fun submitFiles(context: Context, id: String, uris: List<android.net.Uri>): Boolean {
-            if (active == null || uris.size !in 1..32 || uris.any { it.scheme != "content" }) return false
+            if (active == null || uris.size !in 1..32 || uris.any { !validShareStream(it.scheme, it.authority, context.packageName) }) {
+                mutable.update { it.copy(error = R.string.al_share_failed) }
+                return false
+            }
             val clip = android.content.ClipData.newRawUri("ArchLink", uris.first())
             uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
             val intent = Intent(context, ArchLinkService::class.java).setAction(SEND_FILES)
                 .putExtra("peer", id).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = clip }
-            return try {
+            val submitted = try {
                 context.startService(intent) != null
             } catch (_: SecurityException) {
                 false
             } catch (_: IllegalStateException) {
                 false
             }
+            if (!submitted) mutable.update { it.copy(error = R.string.al_share_failed) }
+            return submitted
         }
 
         fun stop(context: Context) {

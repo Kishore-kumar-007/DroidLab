@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.nammagamingtamil.droidlab.R
 import com.nammagamingtamil.droidlab.core.designsystem.*
-import com.nammagamingtamil.droidlab.core.model.ThemeMode
+import com.nammagamingtamil.droidlab.core.model.*
 import com.nammagamingtamil.droidlab.core.navigation.LabShell
 import com.nammagamingtamil.droidlab.feature.filelab.FileLabModel
 import com.nammagamingtamil.droidlab.feature.audioscope.AudioScopeModel
@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
             val state by model.state.collectAsStateWithLifecycle()
             val ready = state as? ScreenState.Ready
             val dark = useDarkTheme(ready?.choices?.theme ?: ThemeMode.Dark)
+            val style = ready?.choices?.style ?: ThemeStyle.MaterialExpressive
+            val effects = ready?.choices?.effects ?: VisualEffects.Standard
             DisposableEffect(dark) {
                 val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
                 enableEdgeToEdge(bars, bars)
@@ -62,9 +64,17 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(saveError) {
                 model.writeFailures.collect { messages.showSnackbar(saveError) }
             }
-            LabTheme(dark) {
+            LabTheme(isDark = dark, style = style, effects = effects) {
                 if (ready != null) {
-                    LabShell(ready.choices, model::profile, model::theme, model::visibility, messages, (application as LabApplication).noti, (application as LabApplication).focus, files, audio)
+                    CompositionLocalProvider(
+                        LocalLabThemeActions provides LabThemeActions(
+                            onMode = model::theme,
+                            onStyle = model::style,
+                            onEffects = model::effects,
+                        )
+                    ) {
+                        LabShell(ready.choices, model::profile, model::theme, model::visibility, messages, (application as LabApplication).noti, (application as LabApplication).focus, files, audio)
+                    }
                 } else {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.safeDrawingPadding(), verticalArrangement = Arrangement.Center,

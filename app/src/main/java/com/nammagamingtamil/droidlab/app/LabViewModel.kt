@@ -47,5 +47,7 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
 
     fun profile(value: Profile) = write { store.profile(value) }
     fun theme(value: ThemeMode) = write { store.theme(value) }
+    fun style(value: ThemeStyle) = write { store.style(value) }
+    fun effects(value: VisualEffects) = write { store.effects(value) }
     fun visibility(id: String, visible: Boolean) = write { store.visibility(id, visible) }
 }

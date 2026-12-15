@@ -2,7 +2,7 @@
 
 **A local-first Android control center for notifications, focus and device tools.**
 
-DroidLab brings opt-in tools into one dashboard on Android 10 and later. The local v0.7.1-alpha candidate includes all six core modules and Foundation. The published checkpoint remains v0.6.2-alpha. See [Final QA](docs/FINAL_QA_REPORT.md) for the candidate’s test results and remaining publication gates.
+DroidLab brings opt-in tools into one dashboard on Android 10 and later. The v0.7.1-alpha source checkpoint on `main` and `develop` includes Foundation and all six core modules. The latest downloadable APK remains v0.6.2-alpha. The v0.7.1-alpha APK is held pending affected-device Play Protect verification. See [Final QA](docs/FINAL_QA_REPORT.md) for the test results and remaining gates.
 
 ## Project objectives
 
@@ -94,7 +94,7 @@ The v0.4.1 debug build passed 38 unit tests and assembled with zero lint errors 
 
 ## Roadmap and development
 
-`main` holds the release checkpoint. The v0.3.0-alpha tag and FileLab v0.4.1 commit `f75807a` remain in history. ArchLink development is on `feature/archlink`. [ArchLink guide](docs/ARCHLINK.md) SystemLab development is on `feature/systemlab`. [SystemLab guide](docs/SYSTEMLAB.md) UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
+`main` holds the release checkpoint. The v0.3.0-alpha tag and FileLab v0.4.1 commit `f75807a` remain in history. ArchLink development is on `feature/archlink`. [ArchLink guide](docs/ARCHLINK.md) SystemLab is integrated in the v0.7.1-alpha source checkpoint. [SystemLab guide](docs/SYSTEMLAB.md) UI refinement and broader optimization are deferred. See the [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
 
 ## License status
 

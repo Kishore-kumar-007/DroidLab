@@ -2,13 +2,24 @@
 
 ## Baseline and publication
 
-- Application source baseline `ef42c1fcfe81cf04c63dbd7769ae9100fe082b81` on `feature/systemlab` builds DroidLab v0.7.1-alpha (12). The QA documentation checkpoint follows it. See [Final QA](FINAL_QA_REPORT.md) for exact artifact and test status.
+- Application source baseline `ef42c1fcfe81cf04c63dbd7769ae9100fe082b81` builds DroidLab v0.7.1-alpha (12). GitHub `main` and `develop` contain the integrated source and QA documentation. See [Final QA](FINAL_QA_REPORT.md) for exact artifact and test status.
 - The primary checkout is `~/Project DroidLab`. The isolated `~/DroidLab-AG` worktree was listed on `chore/ag-tooling` at `95a83fa`. Check its live branch and status before doing any work there.
-- The owner selected D, continue testing before making a publication decision. The [v0.6.2-alpha prerelease](https://github.com/Kishore-kumar-007/DroidLab/releases/tag/v0.6.2-alpha) remains the published APK. The normal installer gate and the [Play Protect investigation](PLAY_PROTECT.md) are open.
+- The owner approved Option B. GitHub carries the source checkpoint. The [v0.6.2-alpha prerelease](https://github.com/Kishore-kumar-007/DroidLab/releases/tag/v0.6.2-alpha) remains the latest downloadable APK. The v0.7.1-alpha APK and its release assets are retained locally pending [affected-device Play Protect verification](PLAY_PROTECT.md).
 
 ## Move the baseline into the isolated worktree
 
-In DroidLab-AG, run `git status --short --branch` and `git worktree list`. If anything is uncommitted, preserve it on its own branch or coordinate with its owner before switching. From a clean DroidLab-AG, create a separate branch using `git switch -c antigravity/refinement feature/systemlab`. Both worktrees share Git refs. If tooling is needed, inspect `git log --oneline HEAD..chore/ag-tooling` and `git diff HEAD...chore/ag-tooling`, then bring over only missing reviewed changes. Keep the tooling branch and primary checkout intact. Seed isolated local state using `sh scripts/bootstrap-worktree.sh` on the new branch. Follow the project build skill for private caches and signing compatibility.
+In DroidLab-AG, inspect its status before switching. If the worktree has changes, coordinate with its owner and preserve them first. From the clean worktree:
+
+```sh
+cd "$HOME/DroidLab-AG"
+git status --short --branch
+git worktree list
+git fetch origin develop
+git switch -c antigravity/refinement origin/develop
+git rev-parse HEAD
+```
+
+The expected baseline is the source-publication commit on `origin/develop`. Inspect `git log --oneline HEAD..chore/ag-tooling` for tooling changes that are still missing. Keep the tooling branch and primary checkout intact. If the isolated cache needs seeding, run `sh scripts/bootstrap-worktree.sh` and follow the project build skill for private caches and signing compatibility.
 
 ## Build and verify
 

@@ -88,4 +88,4 @@ Run date 2026-12-15 (Asia/Kolkata). Application source `ef42c1fcfe81cf04c63dbd77
 
 ## Release recommendation
 
-The owner selected D (continue testing before deciding). Hold the APK pending the remaining functional checks and the affected-device installation check. Keep the checkpoint and assets local during testing. See [Antigravity handoff](ANTIGRAVITY_HANDOFF.md) for resuming the open checks.
+After this QA run the owner approved Option B. The source and documentation are integrated on GitHub. The APK and its release assets remain local pending the affected-device installation check and remaining functional verification. See [Antigravity handoff](ANTIGRAVITY_HANDOFF.md) for resuming the open checks.

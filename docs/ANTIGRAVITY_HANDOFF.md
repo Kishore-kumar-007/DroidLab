@@ -4,7 +4,7 @@
 
 - Application source baseline `ef42c1fcfe81cf04c63dbd7769ae9100fe082b81` on `feature/systemlab` builds DroidLab v0.7.1-alpha (12). The QA documentation checkpoint follows it. See [Final QA](FINAL_QA_REPORT.md) for exact artifact and test status.
 - The primary checkout is `~/Project DroidLab`. The isolated `~/DroidLab-AG` worktree was listed on `chore/ag-tooling` at `95a83fa`. Check its live branch and status before doing any work there.
-- Publication awaits the owner's decision. The [v0.6.2-alpha prerelease](https://github.com/Kishore-kumar-007/DroidLab/releases/tag/v0.6.2-alpha) remains the published APK. The normal installer gate and the [Play Protect investigation](PLAY_PROTECT.md) are open.
+- The owner selected D, continue testing before making a publication decision. The [v0.6.2-alpha prerelease](https://github.com/Kishore-kumar-007/DroidLab/releases/tag/v0.6.2-alpha) remains the published APK. The normal installer gate and the [Play Protect investigation](PLAY_PROTECT.md) are open.
 
 ## Move the baseline into the isolated worktree
 

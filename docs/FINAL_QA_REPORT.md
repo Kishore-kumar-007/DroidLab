@@ -21,43 +21,71 @@ Run date 2026-12-15 (Asia/Kolkata). Application source `ef42c1fcfe81cf04c63dbd77
 
 | Module | Check | Result |
 | --- | --- | --- |
-| Foundation | All module routes and Back | BLOCKED |
-| Foundation | Visibility, profile, theme and persistence across relaunch | BLOCKED |
-| Foundation | Large text, compact layouts and rotation | BLOCKED |
-| NotiFlow | Synthetic capture, classify, search, filter and history | BLOCKED |
-| NotiFlow | Rule precedence, simulation and profile rules | BLOCKED |
-| NotiFlow | Open, snooze, dismiss and automatic actions scoped to synthetic notifications | BLOCKED |
-| NotiFlow | Sensitive text, disabled capture, retention, exclusions and metadata-only | BLOCKED |
+| Foundation | Opened all six module routes and returned with Android Back | PASS |
+| Foundation | Dark, light and system selectable. Alternate appearance persisted across activity relaunch. Original restored. | PASS |
+| Foundation | Visibility and profile persistence | NOT TESTED |
+| Foundation | Large text, compact layouts and shell rotation outside SystemLab | NOT TESTED |
+| NotiFlow | Inbox and search control opened after in-place upgrade | PASS |
+| NotiFlow | Captured a synthetic notification and found it by exact title search | PASS |
+| NotiFlow | Classification, filter outcomes and history comparison | NOT TESTED |
+| NotiFlow | Rule precedence, simulation and profile rules | NOT TESTED |
+| NotiFlow | Open, snooze, dismiss and automatic actions scoped to synthetic notifications | NOT TESTED |
+| NotiFlow | Sensitive text, disabled capture, retention, exclusions and metadata-only | NOT TESTED |
 | NotiFlow | Access revocation and recovery | BLOCKED |
-| FocusOS | Start, pause, resume, complete, cancel, history and goals | BLOCKED |
-| FocusOS | Background, process recreation, effective profile and manual override | BLOCKED |
+| FocusOS | Existing saved history summary visible after in-place upgrade | PASS |
+| FocusOS | Labeled synthetic session started, paused, survived Home/return, resumed and was canceled | PASS |
+| FocusOS | Natural completion and daily goals | NOT TESTED |
+| FocusOS | Cold process recreation, effective profile and manual override | NOT TESTED |
 | FocusOS | Usage Access, DND ownership, denial and recovery | BLOCKED |
-| FileLab | Browse, copy, move, rename, delete, collision and SAF recovery | BLOCKED |
-| FileLab | Handset ZIP create/extract, RAR4/5, TAR/TGZ, preview and selective extraction | BLOCKED |
-| FileLab | Handset corrupt archive, traversal rejection and cancellation cleanup | BLOCKED |
-| FileLab | APK inspection, split export and SHA-256 in UI | BLOCKED |
-| AudioScope | Air 7 connection, reconnection and permissions | BLOCKED |
-| AudioScope | Left/right/case, stale and refreshed readings, BLE fallback | BLOCKED |
+| FileLab | Browse, copy, move, rename, delete, collision and SAF recovery | NOT TESTED |
+| FileLab | Release opened the existing SAF grant, browsed and tested ZIP/RAR4/RAR5/TAR/TAR.GZ, then extracted selected and full entries with verified hashes | PASS |
+| FileLab | ZIP creation | NOT TESTED |
+| FileLab | Handset corrupt archive, traversal rejection and cancellation cleanup | NOT TESTED |
+| FileLab | APK inspection, split export and SHA-256 in UI | NOT TESTED |
+| AudioScope | Air 7 control link reached Ready while Android reported A2DP playing | PASS |
+| AudioScope | Physical reconnection and permission handling | NOT TESTED |
+| AudioScope | Left, right and case rows visible and one numeric reading seen | PASS |
+| AudioScope | Fresh readings for all components, stale/case-open behavior and BLE fallback | NOT TESTED |
 | AudioScope | ANC, transparency, EQ, gaming, high-quality mode, LHDC negotiation | BLOCKED |
-| AudioScope | Background playback, screen lock, explicit control disconnect | BLOCKED |
-| ArchLink | Discovery, pairing, trusted reconnection and identity preservation | BLOCKED |
-| ArchLink | File transfers in both directions, multi-file, 100 MiB, SHA-256, Share menu and cleanup | BLOCKED |
-| ArchLink | Media, seek, slider/mute, output switching and desktop sync | BLOCKED |
-| ArchLink | Background, stop/restart and unauthorized-request rejection | BLOCKED |
-| SystemLab | Device info, RAM, storage, battery, monitors and sample lifecycle | BLOCKED |
-| SystemLab | Network interfaces, DNS, ICMP, TCP, timeouts, invalid inputs and cancellation | BLOCKED |
-| SystemLab | Subnets, sensors, permission review and report redaction | BLOCKED |
+| AudioScope | Service persisted across Home and other module use. Explicit disconnect stopped controls while A2DP remained playing. | PASS |
+| AudioScope | Screen lock while playing | NOT TESTED |
+| ArchLink | Saved paired identity, trusted reconnection and real ping after temporarily stopping the original client | PASS |
+| ArchLink | Discovery with competing client running | FAIL |
+| ArchLink | New pairing and peer certificate rejection on device | NOT TESTED |
+| ArchLink | Inbound 711-byte and 100 MiB transfers verified with SHA-256 | PASS |
+| ArchLink | Picked two synthetic files and received both on desktop with verified SHA-256 after leaving DroidLab | PASS |
+| ArchLink | System Share menu and interrupted-transfer cleanup | NOT TESTED |
+| ArchLink | EasyEffects volume up/down and slider changed the actual default sink with readback. Original state restored. | PASS |
+| ArchLink | EasyEffects mute and unmute changed the actual sink. Original state restored. | PASS |
+| ArchLink | Output switching, media seek and independent desktop-side sync | NOT TESTED |
+| ArchLink | Background, stop/restart and unauthorized-request rejection | NOT TESTED |
+| SystemLab | Device model matched ADB, RAM/storage and battery readings visible | PASS |
+| SystemLab | Monitor remained usable through physical handset rotation; original orientation policy restored | PASS |
+| SystemLab | Sampling stops outside the monitor | NOT TESTED |
+| SystemLab | Active network section, 3/3 ICMP loopback replies and controlled TCP with listener-side acceptance | PASS |
+| SystemLab | DNS, timeouts, invalid inputs and cancellation | NOT TESTED |
+| SystemLab | IPv4 /24 calculation | PASS |
+| SystemLab | Generated default report omitted IP, gateway and DNS fields | PASS |
+| SystemLab | Live sensors and permission review | NOT TESTED |
 
 ## Stability, upgrade and installer
 
-- **FAIL** — In-place ADB installation of the signed, hash-verified release. Android returned `INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed`. The candidate signer and package matched. A subsequent package inspection still showed v0.7.0-alpha (11). The public evidence identifies an installer verification rejection. It does not establish that this rejection was the same Play Protect classification as the earlier Downloads screenshot.
-- **BLOCKED** — Final-release module testing, 30 cycles, cold launches, rotation, resource observations and upgrade data-preservation comparisons. The exact release APK did not install through ADB. The older app remains installed, and no data was intentionally removed. Existing notification rows, focus history, preferences and trust were not independently revalidated across an upgrade.
-- **BLOCKED** — KDE Connect 26.12.0 was running on the desktop, listening on TCP and UDP 1716. `kdeconnect-cli --list-available` returned zero reachable peers. This establishes the current discovery symptom. Additional diagnosis and actual paired interoperability require the handset running the candidate on a reachable local network.
-- **BLOCKED** — Normal installation of the exact candidate. The APK was copied to Downloads, and the handset copy matched SHA-256. Owner-assisted installation and an exact result are pending. Play Protect settings were left in place.
-
+- **FAIL** — In-place ADB installation returned `INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed`. The package and signer matched. The rejection alone does not identify the verifier policy that made the decision.
+- **PASS** — The owner completed normal installation from Downloads on the primary handset with Play Protect enabled. ADB confirmed installer `com.google.android.packageinstaller`, v0.7.1-alpha (12), no debug flag, and exact APK SHA-256. The first-install timestamp remained unchanged. The owner-installed file was staged locally over USB, so this covers the primary handset's normal installer path.
+- **PASS** — The release completed 30 Home/return cycles in the same process during an approximately 20-minute device observation window (18:39:25 to 18:59:16 IST). No DroidLab crash entries in the crash buffer or crash/ANR events in the inspected Android event window. Process PSS was 50,449 KiB initially, then 64,198, 77,030 and 97,052 KiB after 10, 20 and 30 cycles. Two service records were observed at each sample. Follow-up PSS samples declined from 85,586 to 69,048, 62,602 and 59,791 KiB. The final spot sample was 56,628 KiB. A short CPU sample reported 8.8% during test activity. Neither a leak nor idle CPU behavior can be established from these samples.
+- **PASS** — ArchLink displayed the saved paired desktop after the update and re-established trust without re-pairing. Existing FocusOS history and FileLab’s saved SAF grant remained visible. NotiFlow opened its inbox and search control. Row-level notification and focus history comparisons plus broader settings comparison remain pending.
+- **FAIL** — Initially, KDE Connect 26.12.0 listened on TCP and UDP 1716 and listed the original phone client, while DroidLab's saved desktop stayed offline despite a shared IPv4 subnet. With owner approval, temporarily stopping the original phone client and refreshing from the desktop made the existing DroidLab peer reachable. This establishes the coexistence symptom and the successful A/B intervention. The original client was reopened after testing. DroidLab stayed paired and reachable over the already established link. The exact cause of initial discovery contention remains unverified.
+- **PASS** — AudioScope and ArchLink each had one service record with A2DP playing at both endpoints of a repeated 711-byte and 100 MiB inbound transfer. Both files matched their SHA-256. Subjective audio continuity was not measured from the device.
 - **NOT TESTED** — Integrated 20–30 minute workload with concurrent Air 7 playback, ArchLink transfers, FocusOS, synthetic NotiFlow capture and SystemLab monitoring. Leak, idle CPU, battery, network and orphaned-job conclusions require that workload. No short-window battery estimate is used.
 - **BLOCKED** — The affected secondary device previously reported unavailable. To reproduce the original workflow, use Downloads with the exact candidate on a consenting affected phone with Play Protect enabled. If blocked, record the exact dialog and compare the APK SHA-256. [Play Protect evidence and appeal draft](PLAY_PROTECT.md)
 
+## Owner-assisted checks
+
+- On an affected phone, obtain the exact candidate through the original distribution path with Play Protect enabled. Open it from Downloads. Record the warning verbatim and confirm the hash. Consent is required before external submission or APK upload.
+- For battery and codec, open and close the case with the bud positions recorded. Match fresh and stale readings against the actual device, then verify Android's negotiated codec independently from the earbud preference. Keep QuickBuds control closed during the DroidLab test.
+- Exercise screen lock/unlock, physical network interruption and recovery, permission denial/recovery, and DND/profile restoration where those actions affect active user settings. Use the existing synthetic fixture folder for further FileLab and Share tests.
+- Repeat the built-in desktop output and verify switching away from and back to EasyEffects. Preserve the original output, gains and mute state.
+
 ## Release recommendation
 
-Hold the APK until mandatory real-device, KDE Connect and normal-installation checks pass. Hold everything locally by default while awaiting the owner's publication choice. See [Antigravity handoff](ANTIGRAVITY_HANDOFF.md) for resuming the open checks.
+The owner selected D (continue testing before deciding). Hold the APK pending the remaining functional checks and the affected-device installation check. Keep the checkpoint and assets local during testing. See [Antigravity handoff](ANTIGRAVITY_HANDOFF.md) for resuming the open checks.

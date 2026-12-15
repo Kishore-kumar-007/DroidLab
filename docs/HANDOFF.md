@@ -103,4 +103,4 @@ Before Antigravity UI refinement, confirm normal installer behavior and recheck 
 
 ## Final QA and Antigravity transition
 
-Application baseline `ef42c1f` on `feature/systemlab`. See [FINAL_QA_REPORT.md](FINAL_QA_REPORT.md) for fresh results and [ANTIGRAVITY_HANDOFF.md](ANTIGRAVITY_HANDOFF.md) for the isolated-worktree procedure. Public release remains v0.6.2-alpha pending the owner's publication choice and the required APK checks.
+Application baseline `ef42c1f` on `feature/systemlab`. See [FINAL_QA_REPORT.md](FINAL_QA_REPORT.md) for fresh results and [ANTIGRAVITY_HANDOFF.md](ANTIGRAVITY_HANDOFF.md) for the isolated-worktree procedure. Public release remains v0.6.2-alpha. The owner selected D, continue testing before deciding. The primary handset installed the exact non-debuggable release through Downloads after the ADB verification rejection. The affected secondary device remains unavailable.

@@ -32,10 +32,25 @@ enum class ThemeMode(val key: String, @StringRes val label: Int) {
     Dark("dark", R.string.dark), Light("light", R.string.light), System("system", R.string.system)
 }
 
+enum class ThemeStyle(val key: String, @StringRes val label: Int, @StringRes val description: Int) {
+    MaterialExpressive("material_expressive", R.string.ds_style_material, R.string.ds_style_material_desc),
+    CyberNeon("cyber_neon", R.string.ds_style_cyber, R.string.ds_style_cyber_desc),
+    FrostedGlass("frosted_glass", R.string.ds_style_frosted, R.string.ds_style_frosted_desc),
+    AmoledMinimal("amoled_minimal", R.string.ds_style_amoled, R.string.ds_style_amoled_desc),
+}
+
+enum class VisualEffects(val key: String, @StringRes val label: Int, @StringRes val description: Int) {
+    Standard("standard", R.string.ds_effects_standard, R.string.ds_effects_standard_desc),
+    Reduced("reduced", R.string.ds_effects_reduced, R.string.ds_effects_reduced_desc),
+    Minimal("minimal", R.string.ds_effects_minimal, R.string.ds_effects_minimal_desc),
+}
+
 data class Choices(
     val profile: Profile,
     val theme: ThemeMode,
     val hidden: Set<String>,
+    val style: ThemeStyle = ThemeStyle.MaterialExpressive,
+    val effects: VisualEffects = VisualEffects.Standard,
 ) {
     val visibleModules get() = modules.filterNot { it.id in hidden }
 }

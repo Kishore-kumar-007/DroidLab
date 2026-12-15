@@ -33,4 +33,34 @@ class FoundationTest {
         assertEquals(Profile.Normal, decode(preferencesOf(profileKey to "obsolete")).profile)
         assertEquals(ThemeMode.System, decode(preferencesOf(themeKey to "system")).theme)
     }
+
+    @Test fun styleAndEffectsDefaultAndDecodeSafely() {
+        val compat = Choices(Profile.Normal, ThemeMode.Dark, emptySet())
+        assertEquals(ThemeStyle.MaterialExpressive, compat.style)
+        assertEquals(VisualEffects.Standard, compat.effects)
+
+        val empty = decode(emptyPreferences())
+        assertEquals(ThemeStyle.MaterialExpressive, empty.style)
+        assertEquals(VisualEffects.Standard, empty.effects)
+
+        val custom = decode(preferencesOf(
+            profileKey to "coding",
+            themeKey to "light",
+            styleKey to "frosted_glass",
+            effectsKey to "minimal",
+        ))
+        assertEquals(Profile.Coding, custom.profile)
+        assertEquals(ThemeMode.Light, custom.theme)
+        assertEquals(ThemeStyle.FrostedGlass, custom.style)
+        assertEquals(VisualEffects.Minimal, custom.effects)
+
+        val corrupt = decode(preferencesOf(
+            profileKey to "exam",
+            styleKey to "unknown_legacy_style",
+            effectsKey to "bad_fx",
+        ))
+        assertEquals(Profile.Exam, corrupt.profile)
+        assertEquals(ThemeStyle.MaterialExpressive, corrupt.style)
+        assertEquals(VisualEffects.Standard, corrupt.effects)
+    }
 }

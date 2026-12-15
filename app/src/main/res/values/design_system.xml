@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ds_style_material">Material Expressive</string>
+  <string name="ds_style_material_desc">Balanced tonal surfaces with DroidLab teal accents</string>
+  <string name="ds_style_cyber">Cyber Neon</string>
+  <string name="ds_style_cyber_desc">High-contrast surfaces with cyan and magenta highlights</string>
+  <string name="ds_style_frosted">Frosted Glass</string>
+  <string name="ds_style_frosted_desc">Translucent layered cards with subtle hairline borders</string>
+  <string name="ds_style_amoled">AMOLED Minimal</string>
+  <string name="ds_style_amoled_desc">Pure black dark surfaces and quiet monochrome contrast</string>
+  <string name="ds_effects_standard">Standard</string>
+  <string name="ds_effects_standard_desc">Translucent layers, accent highlights, and brief transitions</string>
+  <string name="ds_effects_reduced">Reduced</string>
+  <string name="ds_effects_reduced_desc">Higher opacity cards with motion and glow accents disabled</string>
+  <string name="ds_effects_minimal">Minimal</string>
+  <string name="ds_effects_minimal_desc">Opaque solid surfaces with zero motion or decorative borders</string>
+</resources>

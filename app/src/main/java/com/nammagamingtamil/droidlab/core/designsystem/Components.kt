@@ -787,6 +787,21 @@ fun LabIconButton(
     }
 }
 
+internal fun compactActionContainerColor(
+    baseContainer: Color,
+    subtleSurface: Color,
+    enabled: Boolean,
+    active: Boolean,
+): Color = when {
+    !enabled -> subtleSurface.copy(alpha = 0.5f)
+    active -> if (baseContainer.alpha < 0.5f) {
+        baseContainer.copy(alpha = (baseContainer.alpha + 0.10f).coerceAtMost(0.32f))
+    } else {
+        baseContainer
+    }
+    else -> baseContainer
+}
+
 /**
  * Compact pill action for card footers and section headers while preserving >= 48.dp tap height.
  */
@@ -804,11 +819,12 @@ fun LabCompactAction(
     val colors = resolveToneColors(tone, tokens, accentColor)
     val interaction = rememberLabInteractionState()
     val container = labAnimatedColor(
-        target = when {
-            !enabled -> tokens.surfaceSubtle.copy(alpha = 0.5f)
-            interaction.isPressed || interaction.isHovered -> colors.container.copy(alpha = 1f)
-            else -> colors.container.copy(alpha = 0.88f)
-        },
+        target = compactActionContainerColor(
+            baseContainer = colors.container,
+            subtleSurface = tokens.surfaceSubtle,
+            enabled = enabled,
+            active = interaction.isPressed || interaction.isHovered,
+        ),
         tokens = tokens,
     )
     val contentColor = if (enabled) colors.content else colors.content.copy(alpha = 0.45f)

@@ -1,4 +1,13 @@
 # Changelog
+## 0.8.0-alpha (design system and UI/UX refinement)
+
+- Add a tokenized Material 3 Compose design system (`ThemeStyle`: Material Expressive default, Cyber Neon, Frosted Glass, AMOLED Minimal) paired with `VisualEffects` (`Standard`, `Reduced`, `Minimal` honoring system `ANIMATOR_DURATION_SCALE`), persisted in DataStore (`ChoiceStore`) with safe fallback on unknown keys.
+- Add pure-Kotlin 24.dp `LabIcons` module and UI glyphs, calibrated `LabTypography` and `labShapes(style)`, `LabTokens` (`LocalLabTokens`, `LocalLabThemeActions`), and JVM-verified WCAG 2.1 contrast and module dark-detection threshold invariants across all 8 `(ThemeStyle, Light/Dark)` palettes.
+- Add reusable UI kit primitives in `Components.kt` (`LabCard`, `LabStatusBadge`, `LabIconBox`, `LabSegmentedSelector`, `LabSectionHeader`, `LabInfoBanner`, `LabBrandMark`, buttons, rows, slider, menu, dialog, modal sheet, and state cards) enforcing `>= 48.dp` touch targets, `FlowRow` wrapping, hover/focus/press states, and TalkBack heading/role semantics without blur APIs or idle animation loops.
+- Consolidate `LabShell` top bar chrome (`LabBrandMark` + tab title + active profile badge on tabs; back action + module icon on module routes), switch `NavigationBar` (`< 600.dp`) to `NavigationRail` (`>= 600.dp`), and update `Automation` and `ModuleDetails`.
+- Upgrade `Dashboard` to passive-first status badges (NotiFlow, FocusOS, ArchLink, AudioScope, FileLab SAF grants, and one-shot resume-refreshed sticky battery), responsive 1/2-column module cards, and user-triggered quick actions with zero automatic service starts or polling.
+- Upgrade `Settings` with a live `ThemePreviewCard`, responsive 4-style `ThemeStyleSelector`, `VisualEffects` controls with system animator-scale notice, `>= 56.dp` module shortcut toggles, grounded `Privacy` banner, and `About` card (`v0.8.0-alpha`).
+
 ## 0.7.2-alpha (reliability and power refinement)
 
 - Remove the unconditional 15-second background cleanup/Room-write loop in `NotiListener`, replacing it with one-shot pending-request expiry scheduling; shorten `ArchMdns` multicast lock timeout to 12 seconds with synchronous main-thread teardown; cap failed UI flow observation retries in `observe()`.

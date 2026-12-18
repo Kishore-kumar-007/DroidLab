@@ -6,16 +6,18 @@ Concise coordination state for **Antigravity** (primary refinement agent), **Cod
 
 - **Integrated source baseline:** `v0.7.1-alpha` (`ef42c1fcfe81cf04c63dbd7769ae9100fe082b81`, QA/release docs at `17871fe`), published source-only on `main` and `develop`.
 - **Previous verified refinement checkpoint:** `v0.7.2-alpha` (`versionCode 13`, `0df3bf6`) on `antigravity/refinement` (primary handset `RMX3853` physical checks complete; kept local pending owner push approval).
-- **Active design-system checkpoint:** `v0.8.0-alpha` (`versionCode 14`) committed locally on `feature/design-system` in `DroidLab-AG` (Stage 1–5 complete: offline clean build/test/lint/native/fixture verification green, `LabCompactAction` contrast defect fixed, and `RMX3853` visual/`gfxinfo`/`meminfo`/install verification complete; kept unpushed pending owner merge/push approval).
-- **Latest downloadable APK prerelease:** `v0.6.2-alpha` (`82fa65b`). Local verified `v0.8.0-alpha` release APK (`21,569,790` bytes, SHA-256 `8263c8d2f47025f2cc798b198fc1f8a40c92670ac081f503a8e39852bb16e4be` + `.sha256`), debug APK (`26,774,045` bytes, SHA-256 `8da07f4371bffe2a5f30e26264a9e7e5fcff38fcba6071a5c17b9c62c16a8b23`), and earlier `v0.7.1`/`v0.7.2` artifacts stay local pending affected-device Play Protect verification ([PLAY_PROTECT.md](PLAY_PROTECT.md)).
-- **App identity:** `com.nammagamingtamil.droidlab` · `versionName "0.8.0-alpha"` · `versionCode 14` · `minSdk 29` · `compileSdk / targetSdk 34`.
+- **Active NotiFlow adaptive intelligence checkpoint:** `v0.8.1-alpha` (`versionCode 15`) on `feature/notiflow-intelligence` (branched from `3ff8c73`) in `DroidLab-AG`: offline clean build/tests (`145/145` debug & release across `26` suites), lint (`0` errors), Room `2 -> 3` SQLite migration validation, and native FileLab checks (`21/21` + `6/6`) complete; kept local and un-installed pending owner ADB install/commit approval.
+- **Accepted design-system checkpoint:** `v0.8.0-alpha` (`versionCode 14`, `3ff8c73`) on `feature/design-system` (physical `RMX3853` visual/`gfxinfo`/`meminfo`/install verification complete; kept unpushed).
+- **Latest downloadable APK prerelease:** `v0.6.2-alpha` (`82fa65b`). Local verified `v0.8.1-alpha` release APK (`21,844,010` bytes, SHA-256 `4d41e753a30f94f9dadbdaa4fe5e6b2132feef212fbf8c16a9859e886323ea73` + `.sha256`), debug APK (`27,146,628` bytes, SHA-256 `26008686864f1e10b3f55bea0ff0593f2350939a95ff4daf95dfd49c6b45a6cd`), and earlier local artifacts stay local pending owner install approval and affected-device Play Protect verification ([PLAY_PROTECT.md](PLAY_PROTECT.md)).
+- **App identity:** `com.nammagamingtamil.droidlab` · `versionName "0.8.1-alpha"` · `versionCode 15` · `minSdk 29` · `compileSdk / targetSdk 34`.
 - **Signing identity:** Transitional public signer SHA-256 `7bfa4430ed004bb6d6b257cdf7fd9494cab241cdc9bdd5729231013a18686ae2` (`.local/android/debug.keystore`, distinct from `~/.android/debug.keystore`). Default `release` builds are unsigned; use `-PdroidlabTransitionalSigning=true` only for owner-approved compatibility builds ([RELEASE_SIGNING.md](RELEASE_SIGNING.md)).
 
 ## 2. Active Branches and Worktrees
 
 | Worktree | Branch | Base / HEAD | Role and state |
 | --- | --- | --- | --- |
-| Antigravity worktree (`DroidLab-AG`) | `feature/design-system` | `v0.7.2-alpha` (`0df3bf6`) + Stage 1–5 `v0.8.0-alpha` checkpoint | **Active design-system checkpoint (`v0.8.0-alpha`):** offline clean build/tests (`126/126` debug & release), lint (`0` errors), native checks (`21/21` + `6/6`), and `RMX3853` visual/`gfxinfo` verification complete (unpushed). |
+| Antigravity worktree (`DroidLab-AG`) | `feature/notiflow-intelligence` | `v0.8.0-alpha` (`3ff8c73`) + working `v0.8.1-alpha` changes | **Active NotiFlow adaptive intelligence milestone (`v0.8.1-alpha`):** clean offline build/tests (`145/145` debug & release), lint (`0` errors), SQLite Room `2 -> 3` check, and FileLab checks (`21/21` + `6/6`) passing; awaiting owner approval for handset install & commit. |
+| Antigravity worktree (`DroidLab-AG`) | `feature/design-system` | `v0.7.2-alpha` (`0df3bf6`) → `3ff8c73` | Accepted `v0.8.0-alpha` (`14`) design-system checkpoint verified offline and on `RMX3853` (unpushed). |
 | Antigravity worktree (`DroidLab-AG`) | `antigravity/refinement` | Local `v0.7.2-alpha` checkpoint (`0df3bf6`, on `17871fe`) | Local `v0.7.2-alpha` reliability/power baseline verified on `RMX3853` (unpushed). |
 | Primary checkout (`Project DroidLab`) | `feature/systemlab` | `17871fe` + local docs edits | **Codex checkout (DO NOT MODIFY):** retained untouched; holds `.local/gradle/caches` read-only source. |
 
@@ -26,13 +28,13 @@ Concise coordination state for **Antigravity** (primary refinement agent), **Cod
 | Module | Status | Notes |
 | --- | --- | --- |
 | Foundation | Implemented (`0.1.0-alpha`) | Dashboard, `LabShell` navigation, profiles (`Normal`, `Exam`, `Coding`, `Sleep`), module visibility, Material 3 themes. |
-| NotiFlow | Implemented (`0.2.0` / `0.3.0-alpha`) | Protected listener, Room v2 history/rules, DataStore settings, simulation, insights, Activity launch fallback. |
+| NotiFlow | Enhanced (`0.8.1-alpha`) | Protected listener, Room v3 (`2 -> 3` migrated) history/rules, nested `AND`/`OR`/`NOT` rules, disabled `Personal Smart Filter` preset, full rule-set simulation with explanations, DataStore + topic lists, offline adaptive Category/Interest learner. |
 | FocusOS | Implemented (`0.3.0-alpha`) | Timed/Pomodoro sessions, elapsed-realtime recovery, profile override, Usage Access queries, limits, session-owned DND. |
 | FileLab & APK Lens | Implemented (`0.4.0` / `0.4.1-alpha`) | Scoped SAF explorer, ZIP create/extract, native `libarchive 3.8.11` RAR4/RAR5/TAR/TAR.GZ, APK inspection/export, SHA-256. |
 | AudioScope | Checkpoint (`0.5.1-alpha`) | `connectedDevice` foreground service RFCOMM control for paired realme Buds Air 7 (adapted from QuickBuds v6.5.1). |
 | ArchLink | Integrated (`0.6.2-alpha`) | KDE Connect v8 LAN/DNS-SD discovery, mutual TLS pins, ping, text/URL/bidirectional file share (`ArchShareActivity`), MPRIS, desktop system volume. |
 | SystemLab | Integrated (`0.7.0-alpha` / `0.7.1-alpha`) | Device info, visible-screen live monitor, bounded user-initiated DNS/TCP/ICMP + `/24` calculator, privacy-redacted local report. |
-| DroidEngine | Partial | Focus sessions supply a temporary profile for NotiFlow rule evaluation; broader automation remains deferred. |
+| DroidEngine | Adaptive Foundation (`0.8.1-alpha`) | Reusable `core/engine/AdaptiveClassifier` + bounded offline NotiFlow Category/Interest learner, alongside FocusOS effective-profile supply for NotiFlow rule evaluation; cross-module trigger/action automation remains deferred. |
 
 ## 4. Known Issues and Prioritized Backlog
 
@@ -41,7 +43,7 @@ See [REFINEMENT_BACKLOG.md](REFINEMENT_BACKLOG.md) for full `P0`–`P3` and `Def
 - **Distribution / Security gates:** Secondary affected-device Play Protect Enhanced Fraud Protection block ([PLAY_PROTECT.md](PLAY_PROTECT.md)), `ArchShareActivity` caller URI provenance review (beyond rejecting `${applicationId}*` and requiring `FLAG_GRANT_READ_URI_PERMISSION`) + malformed `Parcelable` runtime fuzzing, and production release key migration ([RELEASE_SIGNING.md](RELEASE_SIGNING.md)).
 - **Blocked / Hardware-dependent items:** Android 11 (`RMX2156`) battery-drain/overheating reproduction remains `BLOCKED` (device unavailable; note 556 MB available storage is a potential confounding factor, not a confirmed root cause). Connected `realme Buds Air7` A2DP playback switching/disconnect verification and live third-party `FLAG_ONE_SHOT` notification consumption remain open pending physical earbuds/app fixtures.
 - **Confirmed open functional defect:** ArchLink initial discovery contention when stock KDE Connect Android (`org.kde.kdeconnect_tp`) holds UDP/TCP `1716` (mitigated via UDP/mDNS/manual IPv4 discovery after refresh; shared trust survived upgrade).
-- **Next milestone readiness:** `v0.8.0-alpha` (`14`) design-system checkpoint verified offline and on `RMX3853` (`LabCompactAction` contrast fixed & visually verified across 4 Dark styles + Light, `gfxinfo` `1.68%` jank / `53,128 KiB` PSS, landscape `NavigationRail`, `font_scale 1.3`, 6-route smoke); TalkBack audio traversal, `2.0x` font scaling, and 6 module interiors remain open (`P2-3`, `P2-4`, `P3-1` in [REFINEMENT_BACKLOG.md](REFINEMENT_BACKLOG.md)), alongside remaining QA stress/security checks in [FINAL_QA_REPORT.md](FINAL_QA_REPORT.md).
+- **Next milestone readiness:** `v0.8.1-alpha` (`15`) NotiFlow Adaptive Intelligence passed full clean offline JVM/APK/lint/native verification (`145/145` unit tests, `0` lint errors) and awaits owner-approved in-place `RMX3853` install + live UI/learning sanity verification and local commit approval. `P2-3`/`P2-4`/`P3-1` remain open for TalkBack audio traversal, `2.0x` font scaling, and remaining module interiors (`FocusOS`, `FileLab`, `AudioScope`, `ArchLink`, `SystemLab`).
 
 ## 5. Build and Test Commands
 

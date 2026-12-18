@@ -16,7 +16,12 @@ import com.nammagamingtamil.droidlab.feature.notiflow.capture.NotiAccess
 import com.nammagamingtamil.droidlab.feature.notiflow.data.NotiSettings
 
 @Composable
-internal fun NotiSettingsScreen(access: NotiAccess, settings: NotiSettings, run: Run) {
+internal fun NotiSettingsScreen(
+    access: NotiAccess,
+    settings: NotiSettings,
+    run: Run,
+    messages: SnackbarHostState,
+) {
     val context = LocalContext.current
     val repository = access.repository
     val apps = observe(remember(repository) { repository.dao.apps() }).value.orEmpty()
@@ -51,6 +56,12 @@ internal fun NotiSettingsScreen(access: NotiAccess, settings: NotiSettings, run:
         }
         Text(stringResource(R.string.nf_app_privacy_info))
         OutlinedButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.nf_clear_history)) }
+        NotiIntelligenceSection(
+            access = access,
+            settings = settings,
+            run = run,
+            onFeedbackMessage = { msg -> run { messages.showSnackbar(msg) } },
+        )
     }
     if (confirmClear) Confirm(R.string.nf_clear_history, R.string.nf_delete_explain, { confirmClear = false }) {
         confirmClear = false

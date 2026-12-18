@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.core.designsystem.*
 import com.nammagamingtamil.droidlab.feature.notiflow.capture.*
 import com.nammagamingtamil.droidlab.feature.notiflow.data.*
 import com.nammagamingtamil.droidlab.feature.notiflow.domain.*
@@ -97,7 +98,7 @@ internal fun Inbox(access: NotiAccess, settings: NotiSettings, permission: Boole
                     style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
             }
             items(members, key = { it.id }) { entry ->
-                EntryCard(entry, live[entry.id], access, run, messages) { sent ->
+                EntryCard(entry, live[entry.id], access, settings, run, messages) { sent ->
                     run { messages.showSnackbar(if (sent) requested else unavailable) }
                 }
             }
@@ -109,7 +110,15 @@ internal fun Inbox(access: NotiAccess, settings: NotiSettings, permission: Boole
 }
 
 @Composable
-private fun EntryCard(entry: Entry, live: ActiveActions?, access: NotiAccess, run: Run, messages: SnackbarHostState, report: (Boolean) -> Unit) {
+private fun EntryCard(
+    entry: Entry,
+    live: ActiveActions?,
+    access: NotiAccess,
+    settings: NotiSettings,
+    run: Run,
+    messages: SnackbarHostState,
+    report: (Boolean) -> Unit,
+) {
     var expanded by rememberSaveable(entry.id) { mutableStateOf(false) }
     var confirmDelete by rememberSaveable(entry.id) { mutableStateOf(false) }
     var custom by rememberSaveable(entry.id) { mutableStateOf(false) }
@@ -176,8 +185,116 @@ private fun EntryCard(entry: Entry, live: ActiveActions?, access: NotiAccess, ru
                     else -> run { repository.change(entry.id) { it.copy(archived = !it.archived) } }
                 }
             }
-            Menu(categoryLabel(entry.category), Category.entries, { categoryLabel(it) }) { category ->
-                run { repository.change(entry.id) { it.copy(category = category, manualCategory = true) } }
+            val keepToast = stringResource(R.string.nf_intel_feedback_keep)
+            val notIntToast = stringResource(R.string.nf_intel_feedback_dismiss)
+            val undoToast = stringResource(R.string.nf_intel_feedback_undo)
+            val draftSavedToast = stringResource(R.string.nf_intel_draft_saved)
+            val resolvedNotice = remember(entry, settings.techTopics, settings.unwantedTopics) {
+                enrichNotice(entry.notice(), settings.topicConfig())
+            }
+            if (resolvedNotice.origin != NotificationOrigin.Unknown || resolvedNotice.topics.isNotEmpty()) {
+                FlowRowActions {
+                    if (resolvedNotice.origin != NotificationOrigin.Unknown) {
+                        LabStatusBadge(
+                            text = stringResource(R.string.nf_intel_origin, originLabel(resolvedNotice.origin)),
+                            tone = LabBadgeTone.Neutral,
+                        )
+                    }
+                    if (resolvedNotice.topics.isNotEmpty()) {
+                        LabStatusBadge(
+                            text = stringResource(R.string.nf_intel_topics, resolvedNotice.topics.sorted().joinToString(", ")),
+                            tone = LabBadgeTone.Neutral,
+                        )
+                    }
+                }
+            }
+            val explanation = entry.decisionReason.ifBlank {
+                evaluateDetailed(resolvedNotice, emptyList(), java.time.LocalTime.NOON, settings.topicConfig()).explanation
+            }
+            if (explanation.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.nf_intel_why, explanation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val suggestedEnum = entry.suggestedCategory
+                ?.let { name -> Category.entries.firstOrNull { it.name == name } }
+                ?.takeIf { !entry.manualCategory && it != entry.category }
+            if (suggestedEnum != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.nf_intel_suggested_cat, categoryLabel(suggestedEnum)),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    LabCompactAction(
+                        text = stringResource(R.string.nf_intel_accept),
+                        onClick = { run { access.recordCategoryOverride(entry, suggestedEnum, settings) } },
+                        tone = LabBadgeTone.Accent,
+                    )
+                }
+            }
+            Menu(stringResource(R.string.nf_change_category, categoryLabel(entry.category)), Category.entries, { categoryLabel(it) }) { category ->
+                run { access.recordCategoryOverride(entry, category, settings) }
+            }
+            if (!entry.critical && entry.pkg !in settings.excluded && entry.pkg !in settings.metadata) {
+                val isKeep = entry.interestPrediction == InterestDecision.Keep.name
+                val isNotInterested = entry.interestPrediction == InterestDecision.NotInterested.name
+                FlowRowActions {
+                    LabCompactAction(
+                        text = stringResource(R.string.nf_intel_keep),
+                        onClick = {
+                            val next = if (isKeep) InterestDecision.Neutral else InterestDecision.Keep
+                            run {
+                                access.recordInterestFeedback(entry, next, settings)
+                                messages.showSnackbar(if (next == InterestDecision.Neutral) undoToast else keepToast)
+                            }
+                        },
+                        tone = if (isKeep) LabBadgeTone.Active else LabBadgeTone.Neutral,
+                    )
+                    LabCompactAction(
+                        text = stringResource(R.string.nf_intel_not_interested),
+                        onClick = {
+                            val next = if (isNotInterested) InterestDecision.Neutral else InterestDecision.NotInterested
+                            run {
+                                access.recordInterestFeedback(entry, next, settings)
+                                messages.showSnackbar(if (next == InterestDecision.Neutral) undoToast else notIntToast)
+                            }
+                        },
+                        tone = if (isNotInterested) LabBadgeTone.Warning else LabBadgeTone.Neutral,
+                    )
+                    LabCompactAction(
+                        text = stringResource(R.string.nf_intel_draft_rule),
+                        onClick = {
+                            val targetConditions = when {
+                                entry.channel.isNotBlank() -> listOf(Condition(Field.Channel, Operator.Equals, entry.channel))
+                                resolvedNotice.topics.isNotEmpty() -> listOf(Condition(Field.Topic, Operator.Equals, resolvedNotice.topics.first()))
+                                entry.title.isNotBlank() -> listOf(Condition(Field.Title, Operator.Contains, entry.title.take(48)))
+                                else -> emptyList()
+                            }
+                            val draftAction = if (isNotInterested) Action.Dismiss else if (isKeep) Action.Allow else Action.Categorize
+                            val draftRule = Rule(
+                                name = "${entry.label} · ${entry.channel.ifBlank { entry.title.take(24) }}".trim(' ', '·'),
+                                enabled = false,
+                                pkg = entry.pkg,
+                                conditions = targetConditions,
+                                action = draftAction,
+                                category = entry.category,
+                            )
+                            run {
+                                repository.save(draftRule)
+                                messages.showSnackbar(draftSavedToast)
+                            }
+                        },
+                        tone = LabBadgeTone.Accent,
+                    )
+                }
             }
             TextButton(onClick = {
                 val activity = context.hostActivity()

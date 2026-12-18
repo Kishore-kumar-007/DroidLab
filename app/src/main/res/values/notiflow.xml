@@ -153,4 +153,10 @@
   <string name="nf_suggestion_saved">Disabled rule saved.</string>
     <string name="nf_open_error">Could not open this notification or its originating app.</string>
     <string name="nf_open_fallback">Notification action is no longer available; opened the app instead.</string>
+    <string name="nf_channel_name_field">Channel name</string>
+    <string name="nf_sender_field">Sender</string>
+    <string name="nf_category_field">Category</string>
+    <string name="nf_topic_field">Topic</string>
+    <string name="nf_origin_field">Origin</string>
+    <string name="nf_contains_word">contains word</string>
 </resources>

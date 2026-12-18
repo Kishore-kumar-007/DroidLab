@@ -9,6 +9,7 @@ datastore = "1.1.1"
 junit = "4.13.2"
 gson = "2.10.1"
 room = "2.6.1"
+sqlite = "3.41.2.2"
 
 [plugins]
 android = { id = "com.android.application", version.ref = "agp" }
@@ -27,3 +28,4 @@ viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref
 datastore = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 junit = { module = "junit:junit", version.ref = "junit" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }

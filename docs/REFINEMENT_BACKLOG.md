@@ -1,6 +1,6 @@
 # DroidLab Refinement Backlog
 
-Baseline: `v0.7.2-alpha` (`0df3bf6`) → Current local checkpoint: `v0.8.0-alpha` (`feature/design-system`, verified on `RMX3853`).
+Baseline: `v0.8.0-alpha` (`3ff8c73`) → Current local branch: `v0.8.1-alpha` (`feature/notiflow-intelligence`, JVM/build/migration verified; awaiting owner handset install approval).
 Confirmed defects and power findings are separated from unverified QA matrix coverage below.
 
 ---
@@ -68,7 +68,7 @@ Confirmed defects and power findings are separated from unverified QA matrix cov
 These are **not confirmed bugs**; they lack fresh execution evidence on `v0.7.1-alpha` (`ef42c1f`):
 
 - **Foundation & Upgrades:** Module visibility & profile persistence; row-level Room DB & full DataStore checksum comparisons across upgrades.
-- **NotiFlow:** Classification, filter outcomes, rule precedence/simulation/profile scopes, repeated notification opening vs app-fallback on real apps, snooze/dismiss/auto-actions on synthetic notifications, sensitive-text/disabled-capture/retention/exclusions/metadata-only, access revocation/recovery (`BLOCKED`).
+- **NotiFlow (`v0.8.1-alpha`):** Unit/migration verified for nested `AND`/`OR`/`NOT` rules, `Personal Smart Filter` preset, origin/topic context analysis, adaptive category/interest learning, OTP/sensitive/metadata-only exclusion, and Room `2 -> 3` migration; **live handset runtime verification** of `Personal Smart Filter` preset UI, Inbox intelligence actions, Suggestions confirmation dialog, Intelligence settings, live Room upgrade from v2 on `RMX3853`, third-party `FLAG_ONE_SHOT` consumption, and listener revocation/recovery remain pending owner-approved `adb install -r` testing.
 - **FocusOS:** Natural completion, daily goals, cold process kill recovery, effective profile/manual override, Usage Access + DND ownership/denial/recovery (`BLOCKED`).
 - **FileLab:** Explorer browse/copy/move/rename/delete/collision/SAF recovery, ZIP creation, corrupt archive/traversal/cancellation via UI, APK Lens/split export UI, debug `ArchiveVerification` instrumentation, malicious DocumentProvider URI boundary checks.
 - **AudioScope:** Physical reconnect & permission denial/recovery, fresh all-component battery + stale/case-open + BLE fallback, ANC/transparency/EQ/gaming/high-quality/LHDC (`BLOCKED`), screen-lock audio continuity.

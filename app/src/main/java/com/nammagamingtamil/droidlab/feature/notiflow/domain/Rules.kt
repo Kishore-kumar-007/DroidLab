@@ -1,12 +1,89 @@
 package com.nammagamingtamil.droidlab.feature.notiflow.domain
 
-import java.time.LocalTime
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.nammagamingtamil.droidlab.core.model.Profile
+import java.time.LocalTime
 
 enum class Category { Priority, Personal, Work, Promotions, Media, System, Unknown }
-enum class Field { Title, Body, Package, Channel }
-enum class Operator { Contains, Equals, StartsWith, EndsWith }
+
+enum class NotificationOrigin {
+    Subscription,
+    Recommendation,
+    SocialOrComment,
+    Transactional,
+    AlertOrSafety,
+    SystemOrOther,
+    Unknown,
+}
+
+enum class Field {
+    Title,
+    Body,
+    Package,
+    Channel,
+    ChannelName,
+    Sender,
+    Category,
+    Topic,
+    Origin,
+}
+
+enum class Operator { Contains, Equals, StartsWith, EndsWith, ContainsWord }
+
 enum class Action { Allow, Priority, Categorize, Dismiss, Snooze }
+
+data class TopicConfig(
+    val techKeywords: Set<String> = DEFAULT_TECH_KEYWORDS,
+    val unwantedKeywords: Set<String> = DEFAULT_UNWANTED_KEYWORDS,
+) {
+    companion object {
+        val DEFAULT_TECH_KEYWORDS = setOf(
+            "ai",
+            "artificial intelligence",
+            "local model",
+            "local models",
+            "ollama",
+            "llm",
+            "llms",
+            "cybersecurity",
+            "infosec",
+            "linux",
+            "programming",
+            "coding",
+            "software",
+            "developer",
+            "java",
+            "python",
+            "kotlin",
+            "android development",
+            "android dev",
+            "computer",
+            "computers",
+            "hardware",
+            "kernel",
+            "open source",
+            "self-hosted",
+            "docker",
+            "git",
+        )
+        val DEFAULT_UNWANTED_KEYWORDS = setOf(
+            "recipe",
+            "recipes",
+            "cooking",
+            "cook",
+            "street food",
+            "mukbang",
+            "asmr eating",
+            "baking",
+            "kitchen",
+            "food vlog",
+            "food review",
+        )
+        val DEFAULT = TopicConfig()
+    }
+}
 
 data class Notice(
     val pkg: String,
@@ -15,9 +92,97 @@ data class Notice(
     val channel: String = "",
     val platformCategory: String = "",
     val critical: Boolean = false,
+    val channelName: String = "",
+    val sender: String = "",
+    val topics: Set<String> = emptySet(),
+    val origin: NotificationOrigin = NotificationOrigin.Unknown,
+    val assignedCategory: Category? = null,
 )
 
-data class Condition(val field: Field = Field.Title, val operator: Operator = Operator.Contains, val value: String = "")
+data class Condition(
+    val field: Field = Field.Title,
+    val operator: Operator = Operator.Contains,
+    val value: String = "",
+)
+
+sealed interface ConditionNode {
+    data class Leaf(val condition: Condition) : ConditionNode
+    data class And(val children: List<ConditionNode>) : ConditionNode
+    data class Or(val children: List<ConditionNode>) : ConditionNode
+    data class Not(val child: ConditionNode) : ConditionNode
+}
+
+object ConditionTreeCodec {
+    fun encode(node: ConditionNode?): String = node?.let { toJson(it).toString() }.orEmpty()
+
+    fun decode(json: String): ConditionNode? {
+        val trimmed = json.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            val root = JsonParser.parseString(trimmed)
+            if (!root.isJsonObject) return@runCatching null
+            fromJson(root.asJsonObject)
+        }.getOrNull()
+    }
+
+    private fun toJson(node: ConditionNode): JsonObject = JsonObject().apply {
+        when (node) {
+            is ConditionNode.Leaf -> {
+                addProperty("type", "leaf")
+                addProperty("field", node.condition.field.name)
+                addProperty("operator", node.condition.operator.name)
+                addProperty("value", node.condition.value)
+            }
+            is ConditionNode.And -> {
+                addProperty("type", "and")
+                add("children", JsonArray().apply { node.children.forEach { add(toJson(it)) } })
+            }
+            is ConditionNode.Or -> {
+                addProperty("type", "or")
+                add("children", JsonArray().apply { node.children.forEach { add(toJson(it)) } })
+            }
+            is ConditionNode.Not -> {
+                addProperty("type", "not")
+                add("child", toJson(node.child))
+            }
+        }
+    }
+
+    private fun fromJson(obj: JsonObject, depth: Int = 0): ConditionNode? {
+        if (depth > MAX_TREE_DEPTH) return null
+        return when (obj.get("type")?.asString) {
+            "leaf" -> {
+                val field = obj.get("field")?.asString?.let { name ->
+                    Field.entries.firstOrNull { it.name == name }
+                } ?: return null
+                val operator = obj.get("operator")?.asString?.let { name ->
+                    Operator.entries.firstOrNull { it.name == name }
+                } ?: return null
+                val value = obj.get("value")?.asString ?: return null
+                ConditionNode.Leaf(Condition(field, operator, value))
+            }
+            "and" -> {
+                val array = obj.getAsJsonArray("children") ?: return null
+                ConditionNode.And(array.mapNotNull { elem ->
+                    if (elem.isJsonObject) fromJson(elem.asJsonObject, depth + 1) else null
+                })
+            }
+            "or" -> {
+                val array = obj.getAsJsonArray("children") ?: return null
+                ConditionNode.Or(array.mapNotNull { elem ->
+                    if (elem.isJsonObject) fromJson(elem.asJsonObject, depth + 1) else null
+                })
+            }
+            "not" -> {
+                val child = obj.getAsJsonObject("child") ?: return null
+                fromJson(child, depth + 1)?.let(ConditionNode::Not)
+            }
+            else -> null
+        }
+    }
+
+    private const val MAX_TREE_DEPTH = 16
+}
 
 data class Rule(
     val id: Long = 0,
@@ -33,15 +198,50 @@ data class Rule(
     val minutes: Int = 30,
     val order: Int = 0,
     val profiles: Set<Profile> = emptySet(),
+    val conditionTree: ConditionNode? = null,
+    val presetId: String = "",
 ) {
     fun appliesTo(profile: Profile) = profiles.isEmpty() || profile in profiles
     val destructive get() = action == Action.Dismiss || action == Action.Snooze
+
+    fun effectiveTree(): ConditionNode? = conditionTree ?: when {
+        conditions.isEmpty() -> null
+        any -> ConditionNode.Or(conditions.map(ConditionNode::Leaf))
+        else -> ConditionNode.And(conditions.map(ConditionNode::Leaf))
+    }
 }
 
-data class Decision(val category: Category, val rule: Rule? = null, val protected: Boolean = false)
+data class Decision(
+    val category: Category,
+    val rule: Rule? = null,
+    val protected: Boolean = false,
+    val explanation: String = "",
+    val origin: NotificationOrigin = NotificationOrigin.Unknown,
+    val topics: Set<String> = emptySet(),
+)
 
-fun matches(rule: Rule, notice: Notice, time: LocalTime): Boolean {
-    if (!rule.enabled || (rule.pkg != "*" && !rule.pkg.equals(notice.pkg, true))) return false
+data class SimulatedItem(
+    val index: Int,
+    val decision: Decision,
+)
+
+fun matches(
+    rule: Rule,
+    notice: Notice,
+    time: LocalTime,
+    topicConfig: TopicConfig = TopicConfig.DEFAULT,
+): Boolean {
+    if (!rule.enabled) return false
+    return matchesIgnoringEnabled(rule, notice, time, topicConfig)
+}
+
+internal fun matchesIgnoringEnabled(
+    rule: Rule,
+    notice: Notice,
+    time: LocalTime,
+    topicConfig: TopicConfig = TopicConfig.DEFAULT,
+): Boolean {
+    if (rule.pkg != "*" && !rule.pkg.equals(notice.pkg, true)) return false
     val minute = time.hour * 60 + time.minute
     val start = rule.start
     val end = rule.end
@@ -49,22 +249,49 @@ fun matches(rule: Rule, notice: Notice, time: LocalTime): Boolean {
         val active = if (start < end) minute in start until end else minute >= start || minute < end
         if (!active) return false
     }
-    val outcomes = rule.conditions.map { condition ->
-        val actual = when (condition.field) {
-            Field.Title -> notice.title
-            Field.Body -> notice.body
-            Field.Package -> notice.pkg
-            Field.Channel -> notice.channel
-        }
-        val text = condition.value.trim()
-        text.isNotEmpty() && when (condition.operator) {
-            Operator.Contains -> actual.contains(text, true)
-            Operator.Equals -> actual.equals(text, true)
-            Operator.StartsWith -> actual.startsWith(text, true)
-            Operator.EndsWith -> actual.endsWith(text, true)
-        }
+    val enriched = enrichNotice(notice, topicConfig)
+    val tree = rule.effectiveTree() ?: return true
+    return evaluateNode(tree, enriched)
+}
+
+private fun evaluateNode(node: ConditionNode, notice: Notice): Boolean = when (node) {
+    is ConditionNode.Leaf -> matchCondition(node.condition, notice)
+    is ConditionNode.And -> node.children.isEmpty() || node.children.all { evaluateNode(it, notice) }
+    is ConditionNode.Or -> node.children.isNotEmpty() && node.children.any { evaluateNode(it, notice) }
+    is ConditionNode.Not -> !evaluateNode(node.child, notice)
+}
+
+private fun matchCondition(condition: Condition, notice: Notice): Boolean {
+    val text = condition.value.trim()
+    if (text.isEmpty()) return false
+    if (condition.field == Field.Topic) {
+        return notice.topics.any { topic -> matchText(topic, condition.operator, text) }
     }
-    return outcomes.isEmpty() || if (rule.any) outcomes.any { it } else outcomes.all { it }
+    val actual = when (condition.field) {
+        Field.Title -> notice.title
+        Field.Body -> notice.body
+        Field.Package -> notice.pkg
+        Field.Channel -> notice.channel
+        Field.ChannelName -> notice.channelName
+        Field.Sender -> notice.sender
+        Field.Category -> (notice.assignedCategory ?: classify(notice)).name
+        Field.Origin -> notice.origin.name
+        Field.Topic -> ""
+    }
+    if (condition.field == Field.Category &&
+        matchText(notice.platformCategory, condition.operator, text)
+    ) {
+        return true
+    }
+    return matchText(actual, condition.operator, text)
+}
+
+private fun matchText(actual: String, operator: Operator, target: String): Boolean = when (operator) {
+    Operator.Contains -> actual.contains(target, ignoreCase = true)
+    Operator.Equals -> actual.equals(target, ignoreCase = true)
+    Operator.StartsWith -> actual.startsWith(target, ignoreCase = true)
+    Operator.EndsWith -> actual.endsWith(target, ignoreCase = true)
+    Operator.ContainsWord -> containsWholeWord(actual, target)
 }
 
 private val sensitive = Regex(
@@ -72,13 +299,15 @@ private val sensitive = Regex(
     RegexOption.IGNORE_CASE,
 )
 private val digits = Regex("""(?<!\d)\d(?:[ -]?\d){3,9}(?!\d)""")
-fun isSensitive(notice: Notice) =
-    sensitive.containsMatchIn("${notice.pkg.replace('.', ' ')} ${notice.title} ${notice.body} ${notice.channel}")
+
+fun isSensitive(notice: Notice): Boolean = sensitive.containsMatchIn(
+    "${notice.pkg.replace('.', ' ')} ${notice.title} ${notice.body} ${notice.channel} ${notice.channelName} ${notice.sender}",
+)
 
 fun redact(text: String): String = digits.replace(text, "••••")
 
 fun classify(notice: Notice): Category {
-    val text = "${notice.pkg} ${notice.channel} ${notice.title} ${notice.body}".lowercase()
+    val text = "${notice.pkg} ${notice.channel} ${notice.channelName} ${notice.title} ${notice.body}".lowercase()
     return when {
         notice.platformCategory in setOf("call", "alarm", "emergency") -> Category.Priority
         notice.platformCategory in setOf("progress", "transport") || listOf("download", "playback", "media").any(text::contains) -> Category.Media
@@ -91,23 +320,92 @@ fun classify(notice: Notice): Category {
 }
 
 fun evaluate(notice: Notice, ordered: List<Rule>, time: LocalTime): Decision {
-    val default = classify(notice)
-    if (notice.critical || isSensitive(notice)) return Decision(default, protected = true)
-    val rule = ordered.firstOrNull { it.action == Action.Allow && matches(it, notice, time) }
-        ?: ordered.firstOrNull { matches(it, notice, time) }
+    val detailed = evaluateDetailed(notice, ordered, time)
+    return Decision(detailed.category, detailed.rule, detailed.protected)
+}
+
+fun evaluateDetailed(
+    notice: Notice,
+    ordered: List<Rule>,
+    time: LocalTime,
+    topicConfig: TopicConfig = TopicConfig.DEFAULT,
+): Decision {
+    val enriched = enrichNotice(notice, topicConfig)
+    val defaultCategory = classify(enriched)
+    if (enriched.critical || isSensitive(enriched)) {
+        val why = if (enriched.critical) {
+            "Protected: critical or urgent notification"
+        } else {
+            "Protected: sensitive security or payment content"
+        }
+        return Decision(
+            category = defaultCategory,
+            protected = true,
+            explanation = why,
+            origin = enriched.origin,
+            topics = enriched.topics,
+        )
+    }
+    val rule = ordered.firstOrNull { it.action == Action.Allow && matches(it, enriched, time, topicConfig) }
+        ?: ordered.firstOrNull { matches(it, enriched, time, topicConfig) }
     val category = when (rule?.action) {
         Action.Priority -> Category.Priority
         Action.Categorize -> rule.category
-        else -> default
+        else -> defaultCategory
     }
-    return Decision(category, rule)
+    val why = if (rule != null) {
+        buildRuleExplanation(rule, enriched)
+    } else if (enriched.origin == NotificationOrigin.Unknown && enriched.topics.isEmpty()) {
+        "Untouched: uncertain origin and no explicit rule match"
+    } else {
+        val tags = buildContextSummary(enriched)
+        if (tags.isBlank()) "Default heuristic classification (${category.name})"
+        else "Untouched by rules ($tags)"
+    }
+    return Decision(
+        category = category,
+        rule = rule,
+        protected = false,
+        explanation = why,
+        origin = enriched.origin,
+        topics = enriched.topics,
+    )
 }
+
+private fun buildRuleExplanation(rule: Rule, notice: Notice): String {
+    val title = rule.name.ifBlank { "#${rule.id}" }
+    val context = buildContextSummary(notice)
+    return if (context.isBlank()) {
+        "Matched rule \"$title\" (${rule.action.name})"
+    } else {
+        "Matched rule \"$title\" (${rule.action.name}; $context)"
+    }
+}
+
+private fun buildContextSummary(notice: Notice): String = buildList {
+    if (notice.origin != NotificationOrigin.Unknown) add("Origin: ${notice.origin.name}")
+    if (notice.topics.isNotEmpty()) add("Topics: ${notice.topics.sorted().joinToString(", ")}")
+}.joinToString(", ")
 
 fun preview(rule: Rule, history: List<Pair<Notice, LocalTime>>): List<Int> =
     history.indices.filter { index ->
         val (notice, time) = history[index]
         evaluate(notice, listOf(rule), time).rule != null
     }
+
+fun simulateRuleSet(
+    ordered: List<Rule>,
+    history: List<Pair<Notice, LocalTime>>,
+    topicConfig: TopicConfig = TopicConfig.DEFAULT,
+    includeDisabledIds: Set<Long> = emptySet(),
+): List<SimulatedItem> {
+    val effectiveRules = ordered.map { rule ->
+        if (!rule.enabled && rule.id in includeDisabledIds) rule.copy(enabled = true) else rule
+    }
+    return history.mapIndexed { index, (notice, time) ->
+        SimulatedItem(index, evaluateDetailed(notice, effectiveRules, time, topicConfig))
+    }
+}
 
 fun isNewDelivery(exists: Boolean, imported: Boolean, snoozeReturn: Boolean) =
     !exists && !imported && !snoozeReturn

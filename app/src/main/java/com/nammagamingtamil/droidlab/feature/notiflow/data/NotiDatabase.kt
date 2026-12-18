@@ -1,11 +1,12 @@
 package com.nammagamingtamil.droidlab.feature.notiflow.data
 
 import androidx.room.*
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.nammagamingtamil.droidlab.core.model.Profile
 import com.nammagamingtamil.droidlab.feature.notiflow.domain.*
 import kotlinx.coroutines.flow.Flow
-import org.json.JSONArray
-import org.json.JSONObject
 
 @Entity(indices = [Index("key", "state"), Index("received"), Index("pkg", "received")])
 data class Entry(
@@ -44,8 +45,35 @@ data class Entry(
     val automatic: Boolean = false,
     val requestedAt: Long = 0,
     val filteredByRule: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val channelName: String = "",
+    @ColumnInfo(defaultValue = "''") val sender: String = "",
+    @ColumnInfo(defaultValue = "'Unknown'") val origin: String = "Unknown",
+    @ColumnInfo(defaultValue = "''") val topics: String = "",
+    @ColumnInfo(defaultValue = "''") val decisionReason: String = "",
+    @ColumnInfo(defaultValue = "NULL") val suggestedCategory: String? = null,
+    @ColumnInfo(defaultValue = "'Neutral'") val interestPrediction: String = "Neutral",
 ) {
-    fun notice() = Notice(pkg, title, listOf(body, expanded).distinct().joinToString("\n"), channel, platformCategory, critical)
+    fun notice(): Notice {
+        val parsedOrigin = NotificationOrigin.entries.firstOrNull { it.name == origin }
+            ?: NotificationOrigin.Unknown
+        val parsedTopics = topics.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        return Notice(
+            pkg = pkg,
+            title = title,
+            body = listOf(body, expanded).filter { it.isNotBlank() }.distinct().joinToString("\n"),
+            channel = channel,
+            platformCategory = platformCategory,
+            critical = critical,
+            channelName = channelName,
+            sender = sender,
+            topics = parsedTopics,
+            origin = parsedOrigin,
+            assignedCategory = category,
+        )
+    }
 }
 
 @Entity
@@ -63,26 +91,72 @@ data class SavedRule(
     val minutes: Int,
     val position: Int,
     @ColumnInfo(defaultValue = "''") val profileKeys: String,
+    @ColumnInfo(defaultValue = "''") val conditionTreeJson: String = "",
+    @ColumnInfo(defaultValue = "''") val presetId: String = "",
 ) {
-    fun domain() = Rule(id, name, enabled, pkg, conditions, any, start, end, action, category, minutes, position,
-        Profile.entries.filter { it.key in profileKeys.split(",") }.toSet())
+    fun domain() = Rule(
+        id = id,
+        name = name,
+        enabled = enabled,
+        pkg = pkg,
+        conditions = conditions,
+        any = any,
+        start = start,
+        end = end,
+        action = action,
+        category = category,
+        minutes = minutes,
+        order = position,
+        profiles = Profile.entries.filter { it.key in profileKeys.split(",") }.toSet(),
+        conditionTree = ConditionTreeCodec.decode(conditionTreeJson),
+        presetId = presetId,
+    )
 }
 
-fun Rule.entity() = SavedRule(id, name, enabled, pkg, conditions, any, start, end, action, category, minutes, order, profiles.joinToString(",") { it.key })
+fun Rule.entity() = SavedRule(
+    id = id,
+    name = name,
+    enabled = enabled,
+    pkg = pkg,
+    conditions = conditions,
+    any = any,
+    start = start,
+    end = end,
+    action = action,
+    category = category,
+    minutes = minutes,
+    position = order,
+    profileKeys = profiles.joinToString(",") { it.key },
+    conditionTreeJson = ConditionTreeCodec.encode(conditionTree),
+    presetId = presetId,
+)
 
 class ConditionConverter {
     @TypeConverter
-    fun encode(conditions: List<Condition>): String = JSONArray().apply {
-        conditions.forEach { put(JSONObject().put("field", it.field.name).put("operator", it.operator.name).put("value", it.value)) }
+    fun encode(conditions: List<Condition>): String = JsonArray().apply {
+        conditions.forEach { condition ->
+            add(JsonObject().apply {
+                addProperty("field", condition.field.name)
+                addProperty("operator", condition.operator.name)
+                addProperty("value", condition.value)
+            })
+        }
     }.toString()
 
     @TypeConverter
-    fun decode(json: String): List<Condition> = JSONArray(json).let { array ->
-        List(array.length()) { index ->
-            val item = array.getJSONObject(index)
-            Condition(Field.valueOf(item.getString("field")), Operator.valueOf(item.getString("operator")), item.getString("value"))
+    fun decode(json: String): List<Condition> = runCatching {
+        val array = JsonParser.parseString(json).takeIf { it.isJsonArray }?.asJsonArray
+            ?: return@runCatching emptyList()
+        array.mapNotNull { elem ->
+            val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val fieldName = obj.get("field")?.asString ?: return@mapNotNull null
+            val opName = obj.get("operator")?.asString ?: return@mapNotNull null
+            val value = obj.get("value")?.asString ?: return@mapNotNull null
+            val field = Field.entries.firstOrNull { it.name == fieldName } ?: return@mapNotNull null
+            val operator = Operator.entries.firstOrNull { it.name == opName } ?: return@mapNotNull null
+            Condition(field, operator, value)
         }
-    }
+    }.getOrDefault(emptyList())
 }
 
 data class AppCount(val pkg: String, val label: String, val count: Int)
@@ -129,7 +203,7 @@ interface NotiDao {
     suspend fun deleteRule(id: Long)
 }
 
-@Database(entities = [Entry::class, SavedRule::class], version = 2)
+@Database(entities = [Entry::class, SavedRule::class], version = 3)
 @TypeConverters(ConditionConverter::class)
 abstract class NotiDatabase : RoomDatabase() {
     abstract fun dao(): NotiDao

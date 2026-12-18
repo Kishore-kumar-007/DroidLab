@@ -195,6 +195,7 @@ All ratios below are computed via WCAG 2.1 relative luminance (`>= 4.50:1` requi
 - `LabSegmentedSelector(selected, options, label, onSelect, modifier, icon)`: `FlowRow` of `FilterChip`-style pills (`heightIn(min = 48.dp)`, `Role.RadioButton`, `selected` semantics, wraps cleanly up to 2.0x font scale on `320.dp` width).
 - `LabInfoBanner(text, icon, tone, modifier, actionLabel, onAction)`: Grounded informational card replacing loose floating paragraphs.
 - `LabBrandMark(modifier, size = 24.dp)` & `labContentSizeModifier()`.
+- **NotiFlow adaptive intelligence adoption (`v0.8.1-alpha`):** Without redesigning NotiFlow's core five-tab structure, NotiFlow details (`Inbox.kt`), Smart Suggestions (`Insights.kt`), Rules (`RulesScreen.kt`, `AdvancedRuleEditor.kt`), and Intelligence settings (`NotiIntelligenceSection.kt`) adopt `LabCard`, `LabStatusBadge`, `LabSegmentedSelector`, `LabCompactAction`, `LabSecondaryButton`, `LabSectionHeader`, `LabInfoBanner`, `LabModalSheet`, `LabDialog`, and `FlowRowActions` with `>= 48.dp` touch targets, `notiflow_intelligence.xml` string resources, and zero idle animations.
 
 ---
 

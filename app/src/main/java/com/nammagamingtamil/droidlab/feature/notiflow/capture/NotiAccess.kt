@@ -8,12 +8,19 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import com.nammagamingtamil.droidlab.feature.notiflow.data.*
-import com.nammagamingtamil.droidlab.feature.notiflow.domain.Action
+import com.nammagamingtamil.droidlab.feature.notiflow.domain.*
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 
 class NotiAccess(private val context: Context, internal val effectiveProfile: suspend () -> com.nammagamingtamil.droidlab.core.model.Profile) {
     val repository = NotiRepository(context)
     val preferences = NotiPreferences(context)
+    val learner = NotiAdaptiveLearner(
+        FileLearningStore(File(context.applicationContext.filesDir, "droid_engine/notiflow_learner.json")),
+    )
+    val learnedRevision = MutableStateFlow(0)
     val permission = MutableStateFlow(false)
     val connected = MutableStateFlow(false)
     val captureError = MutableStateFlow(false)
@@ -74,6 +81,63 @@ class NotiAccess(private val context: Context, internal val effectiveProfile: su
 
     fun request(entry: Entry, action: Action, minutes: Int): Boolean =
         refresh() && listener?.manual(entry, action, minutes) == true
+
+    suspend fun recordCategoryOverride(entry: Entry, category: Category, settings: NotiSettings) {
+        val reason = "Manual category override (${category.name})"
+        repository.change(entry.id) {
+            it.copy(
+                category = category,
+                manualCategory = true,
+                decisionReason = reason,
+                suggestedCategory = null,
+            )
+        }
+        if (settings.intelligenceEnabled) {
+            withContext(Dispatchers.IO) {
+                learner.recordFeedback(
+                    itemId = entry.id,
+                    input = LearningInput(
+                        notice = entry.notice(),
+                        topicConfig = settings.topicConfig(),
+                        excluded = entry.pkg in settings.excluded,
+                        metadataOnly = entry.pkg in settings.metadata,
+                    ),
+                    category = category,
+                )
+            }
+            learnedRevision.value += 1
+        }
+    }
+
+    suspend fun recordInterestFeedback(entry: Entry, interest: InterestDecision, settings: NotiSettings): Boolean {
+        repository.change(entry.id) { it.copy(interestPrediction = interest.name) }
+        if (!settings.intelligenceEnabled) return false
+        val recorded = withContext(Dispatchers.IO) {
+            learner.recordFeedback(
+                itemId = entry.id,
+                input = LearningInput(
+                    notice = entry.notice(),
+                    topicConfig = settings.topicConfig(),
+                    excluded = entry.pkg in settings.excluded,
+                    metadataOnly = entry.pkg in settings.metadata,
+                ),
+                interest = interest,
+            )
+        }
+        if (recorded) learnedRevision.value += 1
+        return recorded
+    }
+
+    suspend fun removeLearnedFeature(featureKey: String): Boolean {
+        val removed = withContext(Dispatchers.IO) { learner.removeFeature(featureKey) }
+        if (removed) learnedRevision.value += 1
+        return removed
+    }
+
+    suspend fun resetLearning() {
+        withContext(Dispatchers.IO) { learner.reset() }
+        learnedRevision.value += 1
+    }
 }
 
 data class ActiveActions(val open: Boolean, val clearable: Boolean)

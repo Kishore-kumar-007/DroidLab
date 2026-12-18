@@ -1,7 +1,10 @@
 package com.nammagamingtamil.droidlab.feature.notiflow.capture
 
 import android.app.Notification
+import android.app.Person
 import android.content.ComponentName
+import android.os.Build
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.nammagamingtamil.droidlab.app.LabApplication
@@ -192,23 +195,68 @@ class NotiListener : NotificationListenerService() {
         val summary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
         val metadata = sbn.packageName in settings.metadata
         val extras = notification.extras
-        val raw = Notice(sbn.packageName, extras.getCharSequence(Notification.EXTRA_TITLE).clean(),
-            listOf(extras.getCharSequence(Notification.EXTRA_TEXT).clean(), extras.getCharSequence(Notification.EXTRA_BIG_TEXT).clean(),
-                extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty().take(12).joinToString("\n") { it.clean() }.clean()
+        val ranking = Ranking()
+        val hasRanking = runCatching { currentRanking?.getRanking(sbn.key, ranking) == true }.getOrDefault(false)
+        val rawChannelName = if (hasRanking) ranking.channel?.name?.clean().orEmpty().take(160) else ""
+        val rawSender = extractSenderMetadata(extras)
+        val raw = Notice(
+            pkg = sbn.packageName,
+            title = extras.getCharSequence(Notification.EXTRA_TITLE).clean(),
+            body = listOf(
+                extras.getCharSequence(Notification.EXTRA_TEXT).clean(),
+                extras.getCharSequence(Notification.EXTRA_BIG_TEXT).clean(),
+                extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty()
+                    .take(12).joinToString("\n") { it.clean() }.clean(),
             ).filter(String::isNotBlank).distinct().joinToString("\n"),
-            notification.channelId.orEmpty().take(256), notification.category.orEmpty().take(64),
-            critical = protected(sbn))
+            channel = notification.channelId.orEmpty().take(256),
+            platformCategory = notification.category.orEmpty().take(64),
+            critical = protected(sbn),
+            channelName = rawChannelName,
+            sender = rawSender,
+        )
         val sensitive = isSensitive(raw)
         val notice = raw.copy(
             title = if (metadata || sensitive) "" else redact(raw.title),
             body = if (metadata || sensitive) "" else redact(raw.body),
             channel = if (sensitive) "" else redact(raw.channel),
+            channelName = if (metadata || sensitive) "" else redact(raw.channelName),
+            sender = if (metadata || sensitive) "" else redact(raw.sender),
             critical = raw.critical || sensitive,
         )
-        val decision = if (fresh && !summary && base?.deleted != true) {
-            evaluate(notice, repository.rulesFor(access.effectiveProfile()), LocalTime.now())
-        } else Decision(classify(notice))
+        val topicConfig = settings.topicConfig()
+        val result = if (fresh && !summary && base?.deleted != true) {
+            evaluateWithIntelligence(
+                notice = notice,
+                ordered = repository.rulesFor(access.effectiveProfile()),
+                time = LocalTime.now(),
+                topicConfig = topicConfig,
+                classifier = if (settings.intelligenceEnabled) access.learner else null,
+                autoCategorizeLearned = settings.intelligenceEnabled && settings.autoCategorizeLearned,
+                excluded = sbn.packageName in settings.excluded,
+                metadataOnly = metadata,
+            )
+        } else {
+            IntelligenceResult(
+                decision = Decision(classify(notice)),
+                suggestedCategory = null,
+                interestPrediction = com.nammagamingtamil.droidlab.core.engine.HeadPrediction(
+                    InterestDecision.Neutral, 0, 0, emptyList(), false, "",
+                ),
+                categoryPrediction = com.nammagamingtamil.droidlab.core.engine.HeadPrediction(
+                    Category.Unknown, 0, 0, emptyList(), false, "",
+                ),
+            )
+        }
+        val decision = result.decision
         val rule = decision.rule
+        val safeOrigin = if (metadata || sensitive) NotificationOrigin.Unknown.name else decision.origin.name
+        val safeTopics = if (metadata || sensitive) "" else decision.topics.sorted().joinToString(",")
+        val safeInterest = if (metadata || sensitive || !result.interestPrediction.reliable) {
+            InterestDecision.Neutral.name
+        } else {
+            result.interestPrediction.label.name
+        }
+        val safeSuggested = if (metadata || sensitive) null else result.suggestedCategory?.name
         val label = withContext(Dispatchers.IO) {
             runCatching { packageManager.getApplicationInfo(sbn.packageName, 0).loadLabel(packageManager).toString().take(160) }
                 .getOrDefault(sbn.packageName)
@@ -223,28 +271,65 @@ class NotiListener : NotificationListenerService() {
                 ?: sbn.groupKey.takeIf { sbn.isGroup }?.let(::digest)
         } else null
         val stamp = base?.posted ?: sbn.postTime
-        val proposed = Entry(base?.id ?: UUID.randomUUID().toString(), key, sbn.packageName, label, title, body, expanded,
-            notice.channel, notice.platformCategory, conversation,
-            groupingKey,
-            stamp, base?.received ?: now, sbn.postTime, now, fresh && !summary, summary, imported, notice.critical,
-            category = decision.category, ruleId = rule?.id, ruleName = rule?.name, action = rule?.action,
+        val proposed = Entry(
+            id = base?.id ?: UUID.randomUUID().toString(),
+            key = key,
+            pkg = sbn.packageName,
+            label = label,
+            title = title,
+            body = body,
+            expanded = expanded,
+            channel = notice.channel,
+            platformCategory = notice.platformCategory,
+            conversation = conversation,
+            groupKey = groupingKey,
+            posted = stamp,
+            received = base?.received ?: now,
+            lastPost = sbn.postTime,
+            updated = now,
+            logDelivery = fresh && !summary,
+            summary = summary,
+            imported = imported,
+            critical = notice.critical,
+            category = decision.category,
+            ruleId = rule?.id,
+            ruleName = rule?.name,
+            action = rule?.action,
             outcome = when {
                 rule?.destructive == true -> if (settings.automation && !metadata) "eligible" else "blocked"
                 rule != null -> "applied"
                 decision.protected -> "protected"
                 else -> "none"
-            })
+            },
+            channelName = notice.channelName,
+            sender = notice.sender,
+            origin = safeOrigin,
+            topics = safeTopics,
+            decisionReason = if (sensitive) decision.explanation else if (metadata) "" else decision.explanation,
+            suggestedCategory = safeSuggested,
+            interestPrediction = safeInterest,
+        )
         if (epoch != session || !access.refresh()) return
         if (base == null) dao.put(proposed)
         else repository.change(base.id) { current ->
             if (current.deleted) current.copy(state = "active", reason = null, lastPost = sbn.postTime)
-            else current.copy(
-                label = label, title = title, body = body, expanded = expanded, channel = notice.channel,
-                conversation = conversation, groupKey = proposed.groupKey, platformCategory = notice.platformCategory,
-                critical = notice.critical, state = "active", reason = null, lastPost = sbn.postTime,
-                updated = if (current.title != title || current.body != body || current.expanded != expanded) now else current.updated,
-                category = if (current.manualCategory || current.ruleId != null) current.category else decision.category,
-            )
+            else {
+                val preserveInterest = current.interestPrediction != InterestDecision.Neutral.name
+                current.copy(
+                    label = label, title = title, body = body, expanded = expanded, channel = notice.channel,
+                    conversation = conversation, groupKey = proposed.groupKey, platformCategory = notice.platformCategory,
+                    critical = notice.critical, state = "active", reason = null, lastPost = sbn.postTime,
+                    updated = if (current.title != title || current.body != body || current.expanded != expanded) now else current.updated,
+                    category = if (current.manualCategory || current.ruleId != null) current.category else decision.category,
+                    channelName = notice.channelName,
+                    sender = notice.sender,
+                    origin = if (current.origin != NotificationOrigin.Unknown.name) current.origin else safeOrigin,
+                    topics = safeTopics.ifEmpty { current.topics },
+                    decisionReason = if (current.manualCategory || current.ruleId != null) current.decisionReason else proposed.decisionReason,
+                    suggestedCategory = if (current.manualCategory) null else (safeSuggested ?: current.suggestedCategory),
+                    interestPrediction = if (preserveInterest) current.interestPrediction else safeInterest,
+                )
+            }
         }
         if (active[key] === sbn) {
             identities[key] = proposed.id
@@ -329,6 +414,42 @@ class NotiListener : NotificationListenerService() {
             notification.category in setOf("call", "alarm", "emergency", "navigation") ||
             sbn.packageName == "android" || sbn.packageName == "com.android.systemui"
     }
+}
+
+private fun extractSenderMetadata(extras: Bundle?): String {
+    if (extras == null) return ""
+    return runCatching {
+        val messageSender = readMessagingSender(extras)
+        if (messageSender.isNotBlank()) return@runCatching messageSender
+        val personList: ArrayList<Person>? = if (Build.VERSION.SDK_INT >= 33) {
+            extras.getParcelableArrayList(Notification.EXTRA_PEOPLE_LIST, Person::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            extras.getParcelableArrayList(Notification.EXTRA_PEOPLE_LIST)
+        }
+        val firstPerson = personList?.firstOrNull()?.name?.clean().orEmpty()
+        if (firstPerson.isNotBlank()) return@runCatching firstPerson.take(120)
+        extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE).clean().take(120)
+    }.getOrDefault("")
+}
+
+private fun readMessagingSender(extras: Bundle): String {
+    val rawMessages = if (Build.VERSION.SDK_INT >= 33) {
+        extras.getParcelableArray(Notification.EXTRA_MESSAGES, android.os.Parcelable::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+    } ?: return ""
+    val latest = rawMessages.lastOrNull() as? Bundle ?: return ""
+    val senderPerson = if (Build.VERSION.SDK_INT >= 33) {
+        latest.getParcelable("sender_person", Person::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        latest.getParcelable("sender_person")
+    }
+    val personName = senderPerson?.name?.clean().orEmpty()
+    if (personName.isNotBlank()) return personName.take(120)
+    return latest.getCharSequence("sender").clean().take(120)
 }
 
 private fun CharSequence?.clean() = (this?.take(2_000)?.toString() ?: "").trim()

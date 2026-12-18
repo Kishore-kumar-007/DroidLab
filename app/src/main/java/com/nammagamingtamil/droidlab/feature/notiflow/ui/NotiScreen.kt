@@ -83,10 +83,10 @@ fun NotiScreen(access: NotiAccess, onBack: () -> Unit) {
                         val prefs = checkNotNull(settings.value)
                         when (selected) {
                             Screen.Inbox -> Inbox(access, prefs, permission, connected, run, messages)
-                            Screen.Rules -> RulesScreen(access, run)
+                            Screen.Rules -> RulesScreen(access, prefs, run, messages)
                             Screen.Insights -> Insights(access)
                             Screen.Suggestions -> Suggestions(access, run, messages)
-                            Screen.Settings -> NotiSettingsScreen(access, prefs, run)
+                            Screen.Settings -> NotiSettingsScreen(access, prefs, run, messages)
                         }
                     }
                 }

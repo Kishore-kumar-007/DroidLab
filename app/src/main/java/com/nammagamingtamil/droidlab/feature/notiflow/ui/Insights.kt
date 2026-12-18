@@ -7,7 +7,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.core.designsystem.*
 import com.nammagamingtamil.droidlab.feature.notiflow.capture.NotiAccess
 import com.nammagamingtamil.droidlab.feature.notiflow.data.*
 import com.nammagamingtamil.droidlab.feature.notiflow.domain.*
@@ -68,16 +70,54 @@ internal fun Suggestions(access: NotiAccess, run: Run, messages: SnackbarHostSta
     val since = startOfDays(7)
     val patterns = observe(remember(repository, since) { repository.dao.patterns(since) })
     val apps = observe(remember(repository, since) { repository.dao.appMetrics(since) })
+    val savedRules = observe(repository.rules).value.orEmpty()
+    val revision by access.learnedRevision.collectAsStateWithLifecycle()
+    val learnedDrafts = remember(revision, savedRules) { access.learner.suggestRuleDrafts(savedRules) }
     var proposal by remember { mutableStateOf<Rule?>(null) }
+    var proposalSummary by remember { mutableStateOf<String?>(null) }
+    var proposalDismissWarning by remember { mutableStateOf(false) }
     val saved = stringResource(R.string.nf_suggestion_saved)
     Body {
         Text(stringResource(R.string.nf_suggestion_intro))
+        if (learnedDrafts.isNotEmpty()) {
+            LabSectionHeader(R.string.nf_intel_learned_suggestions)
+            learnedDrafts.forEach { draft ->
+                LabCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(draft.rule.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        LabStatusBadge(
+                            text = actionLabel(draft.rule.action),
+                            tone = if (draft.isDismissalSuggestion) LabBadgeTone.Warning else LabBadgeTone.Accent,
+                        )
+                    }
+                    Text(
+                        text = draft.evidenceSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LabCompactAction(
+                        text = stringResource(R.string.nf_intel_review_draft),
+                        onClick = {
+                            proposal = draft.rule.copy(enabled = false)
+                            proposalSummary = draft.evidenceSummary
+                            proposalDismissWarning = draft.isDismissalSuggestion
+                        },
+                        tone = if (draft.isDismissalSuggestion) LabBadgeTone.Warning else LabBadgeTone.Accent,
+                    )
+                }
+            }
+        }
         if (patterns.failed || apps.failed) Text(stringResource(R.string.nf_error))
         else if (patterns.value == null || apps.value == null) CircularProgressIndicator()
         else {
             val candidates = patterns.value.orEmpty().filter { it.channel.isNotEmpty() }
             val highVolume = apps.value.orEmpty().filter { it.count >= 20 }
-            if (candidates.isEmpty() && highVolume.isEmpty()) Text(stringResource(R.string.nf_no_suggestions))
+            if (candidates.isEmpty() && highVolume.isEmpty() && learnedDrafts.isEmpty()) {
+                Text(stringResource(R.string.nf_no_suggestions))
+            }
             candidates.forEach { pattern ->
                 Panel {
                     Text(stringResource(R.string.nf_pattern, pattern.label, pattern.channel, pattern.count))
@@ -85,6 +125,8 @@ internal fun Suggestions(access: NotiAccess, run: Run, messages: SnackbarHostSta
                     TextButton(onClick = {
                         proposal = Rule(name = name, enabled = false, pkg = pattern.pkg, action = Action.Priority,
                             conditions = listOf(Condition(Field.Channel, Operator.Equals, pattern.channel)))
+                        proposalSummary = null
+                        proposalDismissWarning = false
                     }) { Text(stringResource(R.string.nf_create_draft)) }
                 }
             }
@@ -94,15 +136,36 @@ internal fun Suggestions(access: NotiAccess, run: Run, messages: SnackbarHostSta
                     val name = stringResource(R.string.nf_protect_name, app.label)
                     TextButton(onClick = {
                         proposal = Rule(name = name, enabled = false, pkg = app.pkg, action = Action.Allow, conditions = emptyList())
+                        proposalSummary = null
+                        proposalDismissWarning = false
                     }) { Text(stringResource(R.string.nf_create_draft)) }
                 }
             }
         }
     }
     proposal?.let { rule ->
-        Confirm(R.string.nf_create_draft, R.string.nf_draft_explain, { proposal = null }) {
-            proposal = null
-            run { repository.save(rule); messages.showSnackbar(saved) }
+        LabDialog(
+            onDismissRequest = { proposal = null },
+            title = stringResource(R.string.nf_create_draft),
+            confirmLabel = stringResource(R.string.nf_confirm),
+            dismissLabel = stringResource(R.string.nf_cancel),
+            onConfirm = {
+                proposal = null
+                run { repository.save(rule.copy(enabled = false)); messages.showSnackbar(saved) }
+            },
+        ) {
+            Text(rule.name, style = MaterialTheme.typography.titleSmall)
+            proposalSummary?.let { summary ->
+                Text(summary, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(stringResource(R.string.nf_draft_explain), style = MaterialTheme.typography.bodySmall)
+            if (proposalDismissWarning) {
+                LabInfoBanner(
+                    text = stringResource(R.string.nf_intel_dismissal_warning),
+                    icon = LabIcons.Warning,
+                    tone = LabBadgeTone.Warning,
+                )
+            }
         }
     }
 }

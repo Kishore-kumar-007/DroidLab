@@ -35,3 +35,12 @@ ArchLink v0.6.2-alpha also adapts the Android KDE Connect LAN payload and share
 formats by Albert Vaca Cintora (2014, 2026), the file receive job by Erik
 Duisters (2018), and the system-volume protocol by Nicolas Fella (2018).
 The adaptations select GPL-3.0-only from the upstream license alternatives.
+
+FocusOS 2.0 (v0.8.4-alpha) uses the following upstream projects solely as design
+and architectural references for original Kotlin and Jetpack Compose code
+licensed under GPL-3.0-or-later (no upstream source files were imported):
+- Pomotroid (https://github.com/Splode/pomotroid, commit dda06e6bf412bebe5ef8668a4357c52d974dc874, MIT License)
+  for circular timer dial progress semantics, round indicators, and multi-period stats layout.
+- Goodtime Productivity (https://github.com/adrcotfas/goodtime, commit 4907ef09a9b3b3d49fd59d90ba94bbf4082039c2, GPL-3.0)
+  for multi-mode Pomodoro/countdown/count-up Flow + proportional break-budget concepts,
+  mobile swipe/haptic dial controls, immersive timer layout, and colored task labels.

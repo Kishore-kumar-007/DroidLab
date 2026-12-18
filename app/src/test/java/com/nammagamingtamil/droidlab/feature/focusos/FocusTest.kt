@@ -198,4 +198,97 @@ class FocusTest {
         assertTrue(executeFocusAlarm(true, { false }, { reconciled = true }))
         assertTrue(reconciled)
     }
+
+    @Test fun decodesLegacy083SessionAndHistoryWithoutCorruption() {
+        val legacySessionJson = """{"id":"legacy-1","label":"Math","profile":"Exam","previous":"Normal","target":1500000,"work":1500000,"rest":300000,"started":1000,"boot":3,"anchor":2000,"elapsed":60000,"paused":false,"dnd":false}"""
+        val decoded = decodeFocusSession(legacySessionJson)
+        assertFalse(decoded.corrupt)
+        val s = decoded.value!!
+        assertEquals(FocusMode.Pomodoro, s.mode)
+        assertEquals(0L, s.longBreak)
+        assertEquals(4, s.roundsBeforeLongBreak)
+        assertEquals(0L, s.labelColorHex)
+
+        val legacyHistoryJson = """[{"id":"r1","label":"Reading","profile":"Coding","end":50000,"focused":1500000,"complete":true}]"""
+        val history = decodeFocusHistory(legacyHistoryJson)
+        assertFalse(history.corrupt)
+        assertEquals(1, history.value.size)
+        assertEquals(FocusMode.DeepFocus, history.value.single().mode)
+        assertEquals(0L, history.value.single().labelColorHex)
+    }
+
+    @Test fun pomodoroLongBreakSkipAndResetPreserveHonestWorkTime() {
+        val pomo = FocusSession(
+            id = "p1", label = "Algorithms", profile = Profile.Coding, previous = Profile.Normal,
+            target = 100 * MINUTE, work = 25 * MINUTE, rest = 5 * MINUTE,
+            started = 0L, boot = 7, anchor = 1_000L,
+            mode = FocusMode.Pomodoro, longBreak = 15 * MINUTE, roundsBeforeLongBreak = 2,
+        )
+        // Round 1 focus -> Round 1 short break -> Round 2 focus -> Long break -> Round 3..4
+        assertEquals(FocusPhase.Focus, pomo.phaseAt(0L))
+        assertEquals(FocusPhase.ShortBreak, pomo.phaseAt(25 * MINUTE))
+        assertEquals(5 * MINUTE, pomo.phaseRemaining(25 * MINUTE))
+        assertEquals(FocusPhase.Focus, pomo.phaseAt(30 * MINUTE))
+        // After round 2 (elapsed = 55m), long break applies instead of short break.
+        assertEquals(FocusPhase.LongBreak, pomo.phaseAt(55 * MINUTE))
+        assertEquals(15 * MINUTE, pomo.phaseRemaining(55 * MINUTE))
+        assertEquals(1, pomo.roundIndexAt(0L))
+        assertEquals(2, pomo.roundIndexAt(30 * MINUTE))
+        assertEquals(4, pomo.totalRounds)
+
+        // Skipping mid-focus at 10m advances to ShortBreak without crediting unworked 15m.
+        val skippedToBreak = pomo.skipPhaseAt(now = 1_000L + 10 * MINUTE, bootNow = 7)
+        assertEquals(FocusPhase.ShortBreak, skippedToBreak.phaseAt(skippedToBreak.elapsed))
+        assertEquals(10 * MINUTE, skippedToBreak.focusedAt(skippedToBreak.elapsed))
+
+        // Skipping break advances cleanly to Round 2 Focus keeping 10m credited work.
+        val skippedToRound2 = skippedToBreak.skipPhaseAt(now = 1_000L + 10 * MINUTE, bootNow = 7)
+        assertEquals(FocusPhase.Focus, skippedToRound2.phaseAt(skippedToRound2.elapsed))
+        assertEquals(10 * MINUTE, skippedToRound2.focusedAt(skippedToRound2.elapsed))
+
+        // Resetting clears elapsed and skipped offset while pausing at start.
+        val reset = skippedToRound2.resetSession(now = 20_000L)
+        assertTrue(reset.paused)
+        assertEquals(0L, reset.elapsed)
+        assertEquals(0L, reset.focusedAt(reset.elapsed))
+    }
+
+    @Test fun flowModeCountsUpAccruesBreakBudgetAndRespectsBootBoundary() {
+        val flow = FocusSession(
+            id = "f1", label = "Deep Research", profile = Profile.Normal, previous = Profile.Normal,
+            target = 720 * MINUTE, work = 720 * MINUTE, rest = 0L,
+            started = 0L, boot = 4, anchor = 10_000L,
+            mode = FocusMode.Flow, flowBreakRatio = 5,
+        )
+        assertEquals(FocusPhase.FlowWork, flow.phaseAt(0L))
+        val elapsed30 = flow.elapsedAt(10_000L + 30 * MINUTE, 4)
+        assertEquals(30 * MINUTE, elapsed30)
+        assertEquals(30 * MINUTE, flow.focusedAt(elapsed30))
+        // 30m work / ratio 5 = 6m break budget.
+        assertEquals(6 * MINUTE, flow.flowBreakBudgetAt(elapsed30))
+        // Boot mismatch freezes elapsed at last saved checkpoint.
+        assertEquals(0L, flow.elapsedAt(10_000L + 30 * MINUTE, 5))
+
+        // Enter FlowBreak cleanly: target break = 6m, concentrated work remains 30m.
+        val flowBreak = flow.startFlowBreakAt(now = 10_000L + 30 * MINUTE, bootNow = 4)!!
+        assertEquals(FocusPhase.FlowBreak, flowBreak.phaseAt(flowBreak.elapsed))
+        assertEquals(6 * MINUTE, flowBreak.phaseRemaining(flowBreak.elapsed))
+        assertEquals(30 * MINUTE, flowBreak.focusedAt(flowBreak.elapsed + 3 * MINUTE))
+    }
+
+    @Test fun customLabelsAndPresetsJsonHandleCorruptionGracefully() {
+        val labels = listOf(FocusLabel("l1", "Kotlin", 0xFF34D399L), FocusLabel("l2", "Study", 0xFF818CF8L))
+        val rawLabels = encodeFocusLabels(labels)
+        val decodedLabels = decodeFocusLabels(rawLabels)
+        assertFalse(decodedLabels.corrupt)
+        assertEquals(labels, decodedLabels.value)
+        assertTrue(decodeFocusLabels("{bad").corrupt)
+
+        val presets = listOf(FocusPreset("pr1", "Sprint 40/10", FocusMode.Pomodoro, Profile.Coding, 80, 40, 10, 20, 2, 5))
+        val rawPresets = encodeFocusPresets(presets)
+        val decodedPresets = decodeFocusPresets(rawPresets)
+        assertFalse(decodedPresets.corrupt)
+        assertEquals(presets, decodedPresets.value)
+        assertTrue(decodeFocusPresets("bad").corrupt)
+    }
 }

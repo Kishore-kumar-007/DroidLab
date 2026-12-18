@@ -58,3 +58,12 @@ ArchLink references Android KDE Connect v1.37.6 (`bd357fe922c3a8578d7277369a4b68
 The v0.6.1-alpha text and URL sharing adaptation selects the GPL-3.0-only option of KDE Connect Android's `SharePlugin.kt` and retains Albert Vaca Cintora's 2026 copyright notice. MPRIS seek follows the source and wire fields of the pinned Android and desktop MPRIS plugins. This stage adds no dependency. [Android SharePlugin](https://github.com/KDE/kdeconnect-android/blob/bd357fe922c3a8578d7277369a4b682ed5e3280b/src/main/java/org/kde/kdeconnect/plugins/share/SharePlugin.kt)
 
 The v0.6.2-alpha stabilization adapts the pinned Android LAN payload and SharePlugin framing and Nicolas Fella's SystemVolumePlugin and Sink protocol. ArchLink selects GPL-3.0-only for the adapted code and retains the upstream attribution. No runtime dependency was added.
+
+## FocusOS 2.0 visual and architectural references (`0.8.4-alpha`)
+
+| Component | Reference Scope | Pinned Commit & License |
+| --- | --- | --- |
+| `Splode/pomotroid` | Visual circular dial progress/round-state cues and daily/weekly/heatmap statistics structure (reference only; Svelte/Rust desktop source is not imported) | `dda06e6bf412bebe5ef8668a4357c52d974dc874` (`2026-10-09`), **MIT** |
+| `adrcotfas/goodtime` | Multi-mode timer (Pomodoro, Countdown, Count-up Flow + proportional break budget), swipe/haptic controls, immersive focus mode, and colored task labels (clean-room Kotlin/Compose adaptation on top of DroidLab `FocusClock`/`FocusStore` under `GPL-3.0-or-later`; no verbatim source imported) | `4907ef09a9b3b3d49fd59d90ba94bbf4082039c2` (`2026-11-21`), **GPL-3.0** |
+
+No third-party chart, haptic, or timer libraries were added for FocusOS 2.0.

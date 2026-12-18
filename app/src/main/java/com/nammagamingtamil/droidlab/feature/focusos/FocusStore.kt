@@ -31,6 +31,8 @@ private val sessionKey = stringPreferencesKey("session")
 private val corruptSessionBackupKey = stringPreferencesKey("corrupt_session_backup")
 private val historyKey = stringPreferencesKey("history")
 private val limitsKey = stringPreferencesKey("limits")
+private val labelsKey = stringPreferencesKey("labels")
+private val presetsKey = stringPreferencesKey("custom_presets")
 private val dndKey = stringPreferencesKey("owned_dnd")
 private fun configKey(profile: Profile) = stringPreferencesKey("profile_" + profile.key)
 
@@ -60,8 +62,20 @@ internal suspend fun executeFocusAlarm(
 
 internal data class Decoded<T>(val value: T, val corrupt: Boolean = false)
 
-data class FocusConfig(val duration: Int = 25, val work: Int = 25, val rest: Int = 0,
-    val dnd: Boolean = false, val goal: Int = 120, val distractions: Set<String> = emptySet(), val focusGoal: Int = 60)
+data class FocusConfig(
+    val duration: Int = 25,
+    val work: Int = 25,
+    val rest: Int = 0,
+    val dnd: Boolean = false,
+    val goal: Int = 120,
+    val distractions: Set<String> = emptySet(),
+    val focusGoal: Int = 60,
+    val mode: FocusMode = if (rest > 0) FocusMode.Pomodoro else FocusMode.DeepFocus,
+    val longBreak: Int = 15,
+    val roundsBeforeLongBreak: Int = 4,
+    val flowBreakRatio: Int = 5,
+    val hapticsEnabled: Boolean = true,
+)
 
 class FocusStore(private val app: Context) {
     private val data = app.focusData
@@ -73,6 +87,11 @@ class FocusStore(private val app: Context) {
     val history = data.data.map { decodeFocusHistory(it[historyKey]).value }
     val configs = data.data.map { prefs -> Profile.entries.associateWith { decodeFocusConfig(prefs[configKey(it)]) } }
     val limits = data.data.map { prefs -> decodeFocusLimits(prefs[limitsKey]).value }
+    val labels = data.data.map { prefs -> decodeFocusLabels(prefs[labelsKey]).value }
+    val presets = data.data.map { prefs ->
+        val decoded = decodeFocusPresets(prefs[presetsKey])
+        if (prefs[presetsKey] == null || decoded.corrupt) defaultFocusPresets() else decoded.value
+    }
     fun boot() = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
     fun hasDnd() = notifications.isNotificationPolicyAccessGranted
 
@@ -86,8 +105,54 @@ class FocusStore(private val app: Context) {
             addProperty("dnd", config.dnd)
             addProperty("goal", config.goal)
             addProperty("focusGoal", config.focusGoal)
+            addProperty("mode", config.mode.name)
+            addProperty("longBreak", config.longBreak)
+            addProperty("roundsBeforeLongBreak", config.roundsBeforeLongBreak)
+            addProperty("flowBreakRatio", config.flowBreakRatio)
+            addProperty("hapticsEnabled", config.hapticsEnabled)
             add("distractions", JsonArray().apply { config.distractions.forEach(::add) })
         }.toString()
+    }
+
+    suspend fun saveLabel(label: FocusLabel) = mutex.withLock {
+        data.edit { prefs ->
+            val raw = prefs[labelsKey]
+            val existing = decodeFocusLabels(raw)
+            if (existing.corrupt) throw IllegalStateException("Corrupt FocusOS labels")
+            val next = (existing.value.filterNot { it.id == label.id || it.name.equals(label.name.trim(), ignoreCase = true) } +
+                label.copy(name = label.name.trim().take(40))).take(24)
+            prefs[labelsKey] = encodeFocusLabels(next)
+        }
+    }
+
+    suspend fun deleteLabel(id: String) = mutex.withLock {
+        data.edit { prefs ->
+            val existing = decodeFocusLabels(prefs[labelsKey])
+            if (existing.corrupt) throw IllegalStateException("Corrupt FocusOS labels")
+            prefs[labelsKey] = encodeFocusLabels(existing.value.filterNot { it.id == id })
+        }
+    }
+
+    suspend fun savePreset(preset: FocusPreset) = mutex.withLock {
+        data.edit { prefs ->
+            val raw = prefs[presetsKey]
+            val existing = decodeFocusPresets(raw)
+            if (existing.corrupt) throw IllegalStateException("Corrupt FocusOS presets")
+            val base = if (raw == null) defaultFocusPresets() else existing.value
+            val cleaned = preset.copy(name = preset.name.trim().take(40))
+            val next = (base.filterNot { it.id == cleaned.id } + cleaned).take(16)
+            prefs[presetsKey] = encodeFocusPresets(next)
+        }
+    }
+
+    suspend fun deletePreset(id: String) = mutex.withLock {
+        data.edit { prefs ->
+            val raw = prefs[presetsKey]
+            val existing = decodeFocusPresets(raw)
+            if (existing.corrupt) throw IllegalStateException("Corrupt FocusOS presets")
+            val base = if (raw == null) defaultFocusPresets() else existing.value
+            prefs[presetsKey] = encodeFocusPresets(base.filterNot { it.id == id })
+        }
     }
     suspend fun limit(pkg: String, minutes: Int) = mutex.withLock {
         data.edit { prefs ->
@@ -108,7 +173,13 @@ class FocusStore(private val app: Context) {
         } else base
     }
 
-    suspend fun start(base: Profile, profile: Profile, label: String, config: FocusConfig) = mutex.withLock {
+    suspend fun start(
+        base: Profile,
+        profile: Profile,
+        label: String,
+        config: FocusConfig,
+        labelColorHex: Long = 0L,
+    ) = mutex.withLock {
         val raw = data.data.first()[sessionKey]
         val decoded = decodeFocusSession(raw)
         if (decoded.corrupt) {
@@ -121,14 +192,78 @@ class FocusStore(private val app: Context) {
             end(existing, existing.elapsedAt(now, bootNow), existing.boot == bootNow)
         }
         removeDnd()
-        val target = config.duration.coerceIn(1, 720) * MINUTE
-        val next = FocusSession(UUID.randomUUID().toString(), label.take(80), profile, base, target,
-            if (config.rest > 0) config.work.coerceIn(1, 120) * MINUTE else target,
-            config.rest.coerceIn(0, 120) * MINUTE, System.currentTimeMillis(), boot(), SystemClock.elapsedRealtime(),
-            dnd = config.dnd && hasDnd())
+        val mode = config.mode
+        val target = when (mode) {
+            FocusMode.Flow -> 720 * MINUTE
+            FocusMode.DeepFocus -> config.duration.coerceIn(1, 720) * MINUTE
+            FocusMode.Pomodoro -> config.duration.coerceIn(1, 720) * MINUTE
+        }
+        val workMs = when (mode) {
+            FocusMode.Flow -> target
+            FocusMode.DeepFocus -> target
+            FocusMode.Pomodoro -> if (config.rest > 0 || config.longBreak > 0) config.work.coerceIn(1, 120) * MINUTE else target
+        }
+        val restMs = if (mode == FocusMode.Pomodoro) config.rest.coerceIn(0, 120) * MINUTE else 0L
+        val longBreakMs = if (mode == FocusMode.Pomodoro) config.longBreak.coerceIn(0, 120) * MINUTE else 0L
+        val next = FocusSession(
+            id = UUID.randomUUID().toString(),
+            label = label.trim().take(80),
+            profile = profile,
+            previous = base,
+            target = target,
+            work = workMs,
+            rest = restMs,
+            started = System.currentTimeMillis(),
+            boot = boot(),
+            anchor = SystemClock.elapsedRealtime(),
+            dnd = config.dnd && hasDnd(),
+            mode = mode,
+            longBreak = longBreakMs,
+            roundsBeforeLongBreak = config.roundsBeforeLongBreak.coerceIn(1, 12),
+            flowBreakRatio = if (mode == FocusMode.Flow) config.flowBreakRatio.coerceIn(0, 20) else 0,
+            labelColorHex = labelColorHex,
+        )
         write(next)
         schedule(next)
         if (next.dnd) attachDnd(next)
+    }
+
+    suspend fun skipPhase() = mutex.withLock {
+        val active = session.first() ?: return@withLock
+        val now = SystemClock.elapsedRealtime()
+        val bootNow = boot()
+        if (active.boot != bootNow) {
+            end(active, active.elapsedAt(now, bootNow), false)
+            return@withLock
+        }
+        val next = active.skipPhaseAt(now, bootNow)
+        if (next.elapsed >= next.total) {
+            end(next, next.elapsed, true, notify = false)
+            return@withLock
+        }
+        write(next)
+        schedule(next)
+    }
+
+    suspend fun takeFlowBreak() = mutex.withLock {
+        val active = session.first() ?: return@withLock
+        val now = SystemClock.elapsedRealtime()
+        val bootNow = boot()
+        if (active.boot != bootNow) {
+            end(active, active.elapsedAt(now, bootNow), false)
+            return@withLock
+        }
+        val next = active.startFlowBreakAt(now, bootNow) ?: return@withLock
+        write(next)
+        schedule(next)
+    }
+
+    suspend fun resetSession() = mutex.withLock {
+        val active = session.first() ?: return@withLock
+        val now = SystemClock.elapsedRealtime()
+        val next = active.resetSession(now)
+        write(next)
+        schedule(next)
     }
 
     suspend fun pauseResume() = mutex.withLock {
@@ -197,7 +332,16 @@ class FocusStore(private val app: Context) {
     private suspend fun write(active: FocusSession) = data.edit { it[sessionKey] = active.json() }
 
     private suspend fun end(active: FocusSession, elapsed: Long, complete: Boolean, notify: Boolean = false) {
-        val item = FocusRecord(active.id, active.label, active.profile, System.currentTimeMillis(), active.focusedAt(elapsed), complete)
+        val item = FocusRecord(
+            id = active.id,
+            label = active.label,
+            profile = active.profile,
+            end = System.currentTimeMillis(),
+            focused = active.focusedAt(elapsed),
+            complete = complete,
+            mode = active.mode,
+            labelColorHex = active.labelColorHex,
+        )
         data.edit {
             it.remove(sessionKey)
             appendFocusHistory(it[historyKey], item)?.let { updated -> it[historyKey] = updated }
@@ -212,9 +356,15 @@ class FocusStore(private val app: Context) {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun schedule(active: FocusSession) {
-        if (active.paused) alarms.cancel(alarm())
-        else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            active.anchor + active.total - active.elapsed, alarm())
+        if (active.paused || (active.mode == FocusMode.Flow && active.frozenWorkMs == null)) {
+            alarms.cancel(alarm())
+        } else {
+            alarms.setAndAllowWhileIdle(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                active.anchor + active.total - active.elapsed,
+                alarm(),
+            )
+        }
     }
 
     private fun notifyCompletion() {
@@ -291,6 +441,9 @@ private fun JsonElement?.asStrictBool(): Boolean? =
 private fun parseProfileName(name: String?): Profile? =
     Profile.entries.find { it.name == name }
 
+private fun parseFocusMode(name: String?): FocusMode? =
+    FocusMode.entries.find { it.name == name }
+
 private fun parseJsonObject(value: String?): JsonObject? {
     if (value.isNullOrBlank()) return null
     return runCatching { JsonParser.parseString(value).takeIf { it.isJsonObject }?.asJsonObject }.getOrNull()
@@ -308,14 +461,22 @@ internal fun decodeFocusConfig(value: String?): FocusConfig {
     val distractions = buildSet {
         list?.forEach { item -> item.asStrictString()?.let(::add) }
     }
+    val rest = json.get("rest").asStrictInt() ?: 0
+    val parsedMode = parseFocusMode(json.get("mode").asStrictString())
+        ?: if (rest > 0) FocusMode.Pomodoro else FocusMode.DeepFocus
     return FocusConfig(
         duration = json.get("duration").asStrictInt() ?: 25,
         work = json.get("work").asStrictInt() ?: 25,
-        rest = json.get("rest").asStrictInt() ?: 0,
+        rest = rest,
         dnd = json.get("dnd").asStrictBool() ?: false,
         goal = json.get("goal").asStrictInt() ?: 120,
         distractions = distractions,
         focusGoal = json.get("focusGoal").asStrictInt() ?: 60,
+        mode = parsedMode,
+        longBreak = (json.get("longBreak").asStrictInt() ?: 15).coerceIn(0, 120),
+        roundsBeforeLongBreak = (json.get("roundsBeforeLongBreak").asStrictInt() ?: 4).coerceIn(1, 12),
+        flowBreakRatio = (json.get("flowBreakRatio").asStrictInt() ?: 5).coerceIn(0, 20),
+        hapticsEnabled = json.get("hapticsEnabled").asStrictBool() ?: true,
     )
 }
 
@@ -345,6 +506,13 @@ private fun FocusSession.json(): String = JsonObject().apply {
     addProperty("elapsed", elapsed)
     addProperty("paused", paused)
     addProperty("dnd", dnd)
+    addProperty("mode", mode.name)
+    addProperty("longBreak", longBreak)
+    addProperty("roundsBeforeLongBreak", roundsBeforeLongBreak)
+    addProperty("flowBreakRatio", flowBreakRatio)
+    addProperty("skippedWorkMs", skippedWorkMs)
+    frozenWorkMs?.let { addProperty("frozenWorkMs", it) }
+    addProperty("labelColorHex", labelColorHex)
 }.toString()
 
 internal fun decodeFocusSession(value: String?): Decoded<FocusSession?> {
@@ -364,7 +532,42 @@ internal fun decodeFocusSession(value: String?): Decoded<FocusSession?> {
     val paused = j.get("paused").asStrictBool() ?: return Decoded(null, corrupt = true)
     val dnd = j.get("dnd").asStrictBool() ?: return Decoded(null, corrupt = true)
     if (target <= 0L || work <= 0L || rest < 0L || elapsed < 0L) return Decoded(null, corrupt = true)
-    return Decoded(FocusSession(id, label, profile, previous, target, work, rest, started, boot, anchor, elapsed, paused, dnd))
+    val modeRaw = j.get("mode")?.asStrictString()
+    val mode = if (modeRaw != null) parseFocusMode(modeRaw) ?: return Decoded(null, corrupt = true)
+    else if (rest > 0L) FocusMode.Pomodoro else FocusMode.DeepFocus
+    val longBreak = j.get("longBreak")?.asStrictLong() ?: 0L
+    val roundsBeforeLongBreak = j.get("roundsBeforeLongBreak")?.asStrictInt() ?: 4
+    val flowBreakRatio = j.get("flowBreakRatio")?.asStrictInt() ?: 0
+    val skippedWorkMs = j.get("skippedWorkMs")?.asStrictLong() ?: 0L
+    val frozenWorkMs = j.get("frozenWorkMs")?.let { it.asStrictLong() ?: return Decoded(null, corrupt = true) }
+    val labelColorHex = j.get("labelColorHex")?.asStrictLong() ?: 0L
+    if (longBreak < 0L || roundsBeforeLongBreak < 1 || flowBreakRatio < 0 || skippedWorkMs < 0L || (frozenWorkMs != null && frozenWorkMs < 0L)) {
+        return Decoded(null, corrupt = true)
+    }
+    return Decoded(
+        FocusSession(
+            id = id,
+            label = label,
+            profile = profile,
+            previous = previous,
+            target = target,
+            work = work,
+            rest = rest,
+            started = started,
+            boot = boot,
+            anchor = anchor,
+            elapsed = elapsed,
+            paused = paused,
+            dnd = dnd,
+            mode = mode,
+            longBreak = longBreak,
+            roundsBeforeLongBreak = roundsBeforeLongBreak,
+            flowBreakRatio = flowBreakRatio,
+            skippedWorkMs = skippedWorkMs,
+            frozenWorkMs = frozenWorkMs,
+            labelColorHex = labelColorHex,
+        ),
+    )
 }
 
 internal fun decodeFocusHistory(value: String?): Decoded<List<FocusRecord>> {
@@ -379,7 +582,9 @@ internal fun decodeFocusHistory(value: String?): Decoded<List<FocusRecord>> {
             val end = j.get("end").asStrictLong() ?: continue
             val focused = j.get("focused").asStrictLong() ?: continue
             val complete = j.get("complete").asStrictBool() ?: continue
-            add(FocusRecord(id, label, profile, end, focused, complete))
+            val mode = parseFocusMode(j.get("mode").asStrictString()) ?: FocusMode.DeepFocus
+            val labelColorHex = j.get("labelColorHex").asStrictLong() ?: 0L
+            add(FocusRecord(id, label, profile, end, focused, complete, mode, labelColorHex))
         }
     }
     return Decoded(rows)
@@ -398,7 +603,73 @@ internal fun appendFocusHistory(rawHistory: String?, item: FocusRecord): String?
                 addProperty("end", row.end)
                 addProperty("focused", row.focused)
                 addProperty("complete", row.complete)
+                addProperty("mode", row.mode.name)
+                addProperty("labelColorHex", row.labelColorHex)
             })
         }
     }.toString()
+}
+
+internal fun encodeFocusLabels(labels: List<FocusLabel>): String = JsonArray().apply {
+    labels.forEach { item ->
+        add(JsonObject().apply {
+            addProperty("id", item.id)
+            addProperty("name", item.name)
+            addProperty("colorHex", item.colorHex)
+        })
+    }
+}.toString()
+
+internal fun decodeFocusLabels(value: String?): Decoded<List<FocusLabel>> {
+    if (value.isNullOrBlank()) return Decoded(emptyList())
+    val array = parseJsonArray(value) ?: return Decoded(emptyList(), corrupt = true)
+    val rows = buildList {
+        for (element in array) {
+            val j = element.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val id = j.get("id").asStrictString() ?: continue
+            val name = j.get("name").asStrictString()?.takeIf { it.isNotBlank() } ?: continue
+            val colorHex = j.get("colorHex").asStrictLong() ?: defaultFocusLabelColors.first()
+            add(FocusLabel(id, name, colorHex))
+        }
+    }
+    return Decoded(rows)
+}
+
+internal fun encodeFocusPresets(presets: List<FocusPreset>): String = JsonArray().apply {
+    presets.forEach { item ->
+        add(JsonObject().apply {
+            addProperty("id", item.id)
+            addProperty("name", item.name)
+            addProperty("mode", item.mode.name)
+            addProperty("profile", item.profile.name)
+            addProperty("durationMinutes", item.durationMinutes)
+            addProperty("workMinutes", item.workMinutes)
+            addProperty("shortBreakMinutes", item.shortBreakMinutes)
+            addProperty("longBreakMinutes", item.longBreakMinutes)
+            addProperty("roundsBeforeLongBreak", item.roundsBeforeLongBreak)
+            addProperty("flowBreakRatio", item.flowBreakRatio)
+        })
+    }
+}.toString()
+
+internal fun decodeFocusPresets(value: String?): Decoded<List<FocusPreset>> {
+    if (value.isNullOrBlank()) return Decoded(emptyList())
+    val array = parseJsonArray(value) ?: return Decoded(emptyList(), corrupt = true)
+    val rows = buildList {
+        for (element in array) {
+            val j = element.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val id = j.get("id").asStrictString() ?: continue
+            val name = j.get("name").asStrictString()?.takeIf { it.isNotBlank() } ?: continue
+            val mode = parseFocusMode(j.get("mode").asStrictString()) ?: continue
+            val profile = parseProfileName(j.get("profile").asStrictString()) ?: continue
+            val durationMinutes = j.get("durationMinutes").asStrictInt()?.coerceIn(1, 720) ?: continue
+            val workMinutes = j.get("workMinutes").asStrictInt()?.coerceIn(1, 720) ?: continue
+            val shortBreak = j.get("shortBreakMinutes").asStrictInt()?.coerceIn(0, 120) ?: 0
+            val longBreak = j.get("longBreakMinutes").asStrictInt()?.coerceIn(0, 120) ?: 0
+            val rounds = j.get("roundsBeforeLongBreak").asStrictInt()?.coerceIn(1, 12) ?: 4
+            val flowRatio = j.get("flowBreakRatio").asStrictInt()?.coerceIn(0, 20) ?: 0
+            add(FocusPreset(id, name, mode, profile, durationMinutes, workMinutes, shortBreak, longBreak, rounds, flowRatio))
+        }
+    }
+    return Decoded(rows)
 }

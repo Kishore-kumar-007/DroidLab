@@ -1,27 +1,27 @@
-# FocusOS 0.3.0-alpha
+# FocusOS 2.0 (`0.8.4-alpha`)
 
-FocusOS provides an offline timer, local session history, profile settings and an observed app-usage view. It uses the existing Compose shell and Foundation profile preference.
+FocusOS provides an interactive offline productivity timer, persisted analytics (`Insights`), observed app usage limits (`Limits`), and distraction/profile rules (`Profiles`) built on DroidLab Design System 2.0 (`LabModuleTabBar`, `LabTokens`, `VisualEffects`).
 
-## Sessions and profile behavior
+## Timer modes, controls, and reliability (`FocusClock` & `FocusStore`)
 
-Choose a preset or custom focus duration and optionally give the session a label. Profile settings can divide the focus goal into Pomodoro work periods separated by breaks. A single active session persists in its own DataStore. Same-boot recovery uses Android elapsed realtime, so wall-clock changes and process suspension do not advance or reset the timer incorrectly. Pausing saves an elapsed checkpoint. A boot-count change interrupts the session and credits its last saved checkpoint, since time before shutdown cannot always be recovered. History retains the last 1,000 sessions and the screen shows the most recent 100. Finishing early records a completed session with actual work time. Canceling records an interrupted session. History totals group credited work by the local day on which the session ended.
+1. **Pomodoro:** Configurable focus duration, focus work chunk (`work`), short break (`rest`), long break (`longBreak`), and rounds before long break (`roundsBeforeLongBreak`). Breaks run automatically between rounds; every Nth break (`round % roundsBeforeLongBreak == 0`) uses the long break.
+2. **Deep Focus:** Continuous single countdown without intermediate breaks.
+3. **Flow:** Count-up concentration timer tracking continuous elapsed focus time with an optional proportional break budget (`flowBreakRatio`, e.g. `1:5` = 1 minute earned break per 5 minutes focused). Users can transition to **Take break** (`FlowBreak`) once at least 1 minute of break budget accrues, or finish directly with full real focused credit.
 
-An active session temporarily supplies its selected profile while the Foundation preference matches the previously selected profile. A changed Foundation selection takes precedence. Ending removes the override without writing back to the Foundation preference. Normal, Exam, Coding and Sleep have independent FocusOS settings. Rule scopes are configured in NotiFlow. An empty scope is global and the existing protection, Allow precedence and automatic shade-action switch still apply.
+Controls on `FocusDial.kt`:
+- Accessible `>= 48.dp` buttons for **Start**, **Pause / Resume**, **Skip phase / Take break**, **Reset**, **Finish session**, **Cancel**, and **Immersive focus** overlay.
+- Horizontal swipe across the dial skips the current countdown phase or enters earned Flow break; downward swipe pauses or resumes. Both trigger configurable haptic feedback (`hapticsEnabled`).
+- `VisualEffects` (`Reduced`, `Minimal`) and system animator scale are respected automatically (arc progress snaps without transition animations when motion is off, with zero continuous background animation loops).
+- Skipping a focus phase early advances cleanly to the next segment without crediting unworked minutes (`skippedWorkMs`).
 
-An inexact elapsed-realtime alarm reconciles completion in the background. Android may delay delivery. Android 13 and later require optional notification permission for completion alerts. In-app history records completion independently of that permission.
+## Persistence, Insights, Limits, and Profiles
 
-## Usage, limits and DND
+- **Backward-compatible DataStore (`focus`):** `session`, `history` (last 1,000 sessions), `limits`, `owned_dnd`, and `profile_*` decode `v0.8.3-alpha` JSON cleanly without corruption warnings; new trailing fields (`mode`, `longBreak`, `roundsBeforeLongBreak`, `flowBreakRatio`, `labelColorHex`) and dedicated `labels` / `custom_presets` keys validate strictly on decode.
+- **Elapsed-realtime recovery:** Same-boot elapsed calculation (`SystemClock.elapsedRealtime()`), boot-count mismatch reconciliation (`boot != bootNow` ends interrupted with last checkpoint), `FocusAlarm` (`ACTION_FOCUS_ALARM` + `BOOT_COMPLETED`), and session-owned DND `AutomaticZenRule` cleanup remain unchanged.
+- **Insights (`FocusStats.kt`, `FocusInsightsView.kt`):** Pure persistence-derived metrics (zero fake data): daily goal progress, Today / 7-day / 30-day totals, completion rate, continuous streak days, native Compose `Canvas` 7-day bar chart and 12-week activity heatmap, duration breakdown by colored task label, and searchable history.
+- **Limits (`UsageAccess.kt`):** On-demand observed foreground usage (`UsageStatsManager`), overlapping interval union, distraction tagging, and per-app daily limit warnings without continuous background polling or app blocking.
+- **Profiles & DroidEngine (`NotiFlow` + DND):** Per-profile timer modes, goals, distraction packages, optional session-owned priority DND, custom colored task labels, and custom quick presets. Active sessions supply their temporary effective profile to NotiFlow while preserving protected/safety rules.
 
-Grant Usage Access through Android Settings. FocusOS reads Android foreground events on demand. It unions overlapping activities within each package, clips those intervals to local day boundaries and shows daily totals for the seven-day view. The result is approximate application foreground activity. Missing events, screen transitions and overlap between different apps can affect totals. Application labels and icons depend on package visibility. Detailed usage events are held in memory for the query.
+## Verification boundaries
 
-Usage limits warn when refreshed records meet the configured limits. Limits neither run continuously in the background nor enforce app blocking. Distraction apps are highlighted in the usage list. Profile goal and usage-limit progress are based on observed usage.
-
-Optional DND requires Android notification policy access. A focused session can add a session-specific priority rule using the device priority policy. It removes only its own rule at the session end and leaves Android’s manual filter and other rules intact. When Android revokes policy access before cleanup, FocusOS retains its ownership marker until access is restored. Existing device and policy restrictions still apply.
-
-## Technical boundaries and verification
-
-FocusOS adds no library dependencies. It uses DataStore for session, history and profile preferences, an inexact AlarmManager broadcast for expiration and a boot broadcast to reconcile a persisted session. No persistent foreground service or Internet permission is required. The NotiFlow Room migration adds one rule-scope column with an empty default and leaves notification rows in place.
-
-Tests cover elapsed anchors, pause and resume, reboot recovery, profile precedence, global and scoped rule eligibility, app-overlap aggregation, local day boundaries and launch fallback decisions. The progress log records handset checks and any manual coverage still required. The Quick Settings tile and per-session distraction breakdown are deferred.
-
-The Focus and History screens show progress toward the configured daily focus goal. The Usage screen shows the separate observed app-usage goal. Unit tests also check session-history finalization and select only the exact session-owned DND condition for cleanup. Android policy behavior, actual usage measurement after a grant and delayed background delivery still need permission-dependent handset checks.
+FocusOS 2.0 adds no external libraries, accessibility services, telemetry, or persistent foreground services. Unit tests in `FocusTest.kt` and `FocusStatsTest.kt` cover legacy JSON compatibility, Pomodoro long-break/skip/reset invariants, Flow count-up + break budget + boot boundary checks, colored labels/presets codec resilience, DST day boundaries, empty/populated analytics, and DND ownership isolation. Physical handset checks require explicit owner installation approval.

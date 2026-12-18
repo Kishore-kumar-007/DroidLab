@@ -8,69 +8,80 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.nammagamingtamil.droidlab.R
-import com.nammagamingtamil.droidlab.core.designsystem.LabIcons
-import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTab
-import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTabBar
-import com.nammagamingtamil.droidlab.core.designsystem.LabThemeTokens
-import com.nammagamingtamil.droidlab.core.designsystem.moduleAccent
-import com.nammagamingtamil.droidlab.core.designsystem.onModuleAccent
+import com.nammagamingtamil.droidlab.core.designsystem.*
 import com.nammagamingtamil.droidlab.core.model.Profile
 import com.nammagamingtamil.droidlab.feature.notiflow.ui.*
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private enum class FocusTab(val label: Int) {
-    Timer(R.string.fo_focus), Usage(R.string.fo_usage), Profiles(R.string.fo_profiles), History(R.string.fo_history)
+    Focus(R.string.fo_focus),
+    Insights(R.string.fo_insights),
+    Limits(R.string.fo_limits),
+    Profiles(R.string.fo_profiles),
 }
 
 private val focusTabs = listOf(
-    LabModuleTab(FocusTab.Timer, LabIcons.FocusOS, R.string.fo_focus),
-    LabModuleTab(FocusTab.Usage, LabIcons.Usage, R.string.fo_usage),
+    LabModuleTab(FocusTab.Focus, LabIcons.FocusOS, R.string.fo_focus),
+    LabModuleTab(FocusTab.Insights, LabIcons.Insights, R.string.fo_insights),
+    LabModuleTab(FocusTab.Limits, LabIcons.Usage, R.string.fo_limits),
     LabModuleTab(FocusTab.Profiles, LabIcons.Rules, R.string.fo_profiles),
-    LabModuleTab(FocusTab.History, LabIcons.History, R.string.fo_history),
 )
 
 @Composable
 fun FocusSummary(store: FocusStore) {
     val active = observe(store.session).value
-    Text(stringResource(when {
-        active == null -> R.string.fo_idle
-        active.paused -> R.string.fo_paused
-        else -> R.string.fo_running
-    }), style = MaterialTheme.typography.bodySmall)
+    Text(
+        stringResource(
+            when {
+                active == null -> R.string.fo_idle
+                active.paused -> R.string.fo_paused
+                else -> R.string.fo_running
+            },
+        ),
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable
 fun FocusScreen(store: FocusStore, base: Profile) {
-    var tab by rememberSaveable { mutableStateOf(FocusTab.Timer) }
+    var tab by rememberSaveable { mutableStateOf(FocusTab.Focus) }
     val current = observe(store.session)
     val configs = observe(store.configs)
     val history = observe(store.history)
+    val labelsState = observe(store.labels)
+    val presetsState = observe(store.presets)
     val messages = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val error = stringResource(R.string.fo_error)
@@ -88,11 +99,13 @@ fun FocusScreen(store: FocusStore, base: Profile) {
     val tokens = LabThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val holder = rememberSaveableStateHolder()
-    BackHandler(tab != FocusTab.Timer) { tab = FocusTab.Timer }
-    MaterialTheme(colorScheme = colors.copy(
-        primary = moduleAccent(focusos, tokens.isDark),
-        onPrimary = onModuleAccent(focusos, tokens.isDark),
-    )) {
+    BackHandler(tab != FocusTab.Focus) { tab = FocusTab.Focus }
+    MaterialTheme(
+        colorScheme = colors.copy(
+            primary = moduleAccent(focusos, tokens.isDark),
+            onPrimary = onModuleAccent(focusos, tokens.isDark),
+        ),
+    ) {
         Scaffold(snackbarHost = { SnackbarHost(messages) }, contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
                 LabModuleTabBar(
@@ -119,13 +132,40 @@ fun FocusScreen(store: FocusStore, base: Profile) {
                     else if (configs.value == null || history.value == null) CircularProgressIndicator()
                     else holder.SaveableStateProvider(tab.name) {
                         when (tab) {
-                            FocusTab.Timer -> TimerView(store, activeSession, base, configs.value.orEmpty(), history.value.orEmpty(), dayKey, run)
-                            FocusTab.Usage -> UsageView(store, (activeSession?.effectiveProfile(base) ?: base).let {
-                                configs.value.orEmpty()[it] ?: FocusConfig()
-                            }, dayKey, run)
-                            FocusTab.Profiles -> ProfileView(store, base, configs.value.orEmpty(), run)
-                            FocusTab.History -> HistoryView(store, history.value.orEmpty(),
-                                focusGoalForView(activeSession, base, base, configs.value.orEmpty()), dayKey, run)
+                            FocusTab.Focus -> FocusTimerTabView(
+                                store = store,
+                                session = activeSession,
+                                base = base,
+                                configs = configs.value.orEmpty(),
+                                history = history.value.orEmpty(),
+                                labels = labelsState.value.orEmpty(),
+                                presets = presetsState.value ?: defaultFocusPresets(),
+                                dayKey = dayKey,
+                                run = run,
+                            )
+                            FocusTab.Insights -> FocusInsightsView(
+                                store = store,
+                                records = history.value.orEmpty(),
+                                goalMinutes = focusGoalForView(activeSession, base, base, configs.value.orEmpty()),
+                                dayKey = dayKey,
+                                run = run,
+                            )
+                            FocusTab.Limits -> UsageView(
+                                store = store,
+                                config = (activeSession?.effectiveProfile(base) ?: base).let {
+                                    configs.value.orEmpty()[it] ?: FocusConfig()
+                                },
+                                dayKey = dayKey,
+                                run = run,
+                            )
+                            FocusTab.Profiles -> ProfileView(
+                                store = store,
+                                base = base,
+                                configs = configs.value.orEmpty(),
+                                labels = labelsState.value.orEmpty(),
+                                presets = presetsState.value ?: defaultFocusPresets(),
+                                run = run,
+                            )
                         }
                     }
                 }
@@ -159,97 +199,420 @@ internal fun focusGoalForView(
     return (configs[activeProfile] ?: FocusConfig()).focusGoal
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TimerView(store: FocusStore, session: FocusSession?, base: Profile, configs: Map<Profile, FocusConfig>,
-    history: List<FocusRecord>, dayKey: Long, run: Run) {
+private fun FocusTimerTabView(
+    store: FocusStore,
+    session: FocusSession?,
+    base: Profile,
+    configs: Map<Profile, FocusConfig>,
+    history: List<FocusRecord>,
+    labels: List<FocusLabel>,
+    presets: List<FocusPreset>,
+    dayKey: Long,
+    run: Run,
+) {
     var profile by rememberSaveable(base) { mutableStateOf(base) }
     val config = configs[profile] ?: FocusConfig()
-    var duration by rememberSaveable(profile, config.duration) { mutableStateOf(config.duration.toString()) }
-    var label by rememberSaveable { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf(config.mode) }
+    var duration by rememberSaveable { mutableStateOf(config.duration.toString()) }
+    var workMinutes by rememberSaveable { mutableIntStateOf(config.work) }
+    var shortBreakMinutes by rememberSaveable { mutableIntStateOf(config.rest) }
+    var longBreakMinutes by rememberSaveable { mutableIntStateOf(config.longBreak) }
+    var roundsBeforeLong by rememberSaveable { mutableIntStateOf(config.roundsBeforeLongBreak) }
+    var flowRatio by rememberSaveable { mutableIntStateOf(config.flowBreakRatio) }
+    var labelText by rememberSaveable { mutableStateOf("") }
+    var selectedColorHex by rememberSaveable { mutableLongStateOf(0L) }
+    var immersive by rememberSaveable { mutableStateOf(false) }
+
+    val applyProfileConfig: (Profile) -> Unit = { picked ->
+        profile = picked
+        val cfg = configs[picked] ?: FocusConfig()
+        mode = cfg.mode
+        duration = cfg.duration.toString()
+        workMinutes = cfg.work
+        shortBreakMinutes = cfg.rest
+        longBreakMinutes = cfg.longBreak
+        roundsBeforeLong = cfg.roundsBeforeLongBreak
+        flowRatio = cfg.flowBreakRatio
+    }
+
+    val applyPreset: (FocusPreset) -> Unit = { preset ->
+        profile = preset.profile
+        mode = preset.mode
+        duration = preset.durationMinutes.toString()
+        workMinutes = preset.workMinutes
+        shortBreakMinutes = preset.shortBreakMinutes
+        longBreakMinutes = preset.longBreakMinutes
+        roundsBeforeLong = preset.roundsBeforeLongBreak
+        flowRatio = preset.flowBreakRatio
+    }
+
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val slices = remember(session) { store.boot() }
-    var elapsed by remember(session) { mutableLongStateOf(session?.elapsedAt(SystemClock.elapsedRealtime(), slices) ?: 0) }
+    var elapsed by remember(session) { mutableLongStateOf(session?.elapsedAt(SystemClock.elapsedRealtime(), slices) ?: 0L) }
     LaunchedEffect(session) {
-        if (session == null || session.paused) return@LaunchedEffect
+        if (session == null) {
+            immersive = false
+            return@LaunchedEffect
+        }
+        elapsed = session.elapsedAt(SystemClock.elapsedRealtime(), slices)
+        if (session.paused) return@LaunchedEffect
         while (true) {
             elapsed = session.elapsedAt(SystemClock.elapsedRealtime(), slices)
-            if (elapsed >= session.total) { run { store.reconcile() }; break }
-            delay(1_000)
+            if (elapsed >= session.total) {
+                run { store.reconcile() }
+                break
+            }
+            delay(1_000L)
         }
     }
-    Body {
-        Panel {
-            if (session == null) {
-                Text(timeLabel((duration.toIntOrNull()?.coerceIn(1, 720) ?: config.duration) * MINUTE),
-                    style = MaterialTheme.typography.displayLarge)
-                Menu(stringResource(profile.label), Profile.entries, { stringResource(it.label) }) { profile = it }
-                Menu(stringResource(R.string.fo_presets), listOf(25, 45, 60, 90), { stringResource(R.string.fo_min, it) }) {
-                    duration = it.toString()
+
+    val validDuration = duration.toIntOrNull()?.takeIf { it in 1..720 } ?: config.duration.coerceIn(1, 720)
+    val startAction: () -> Unit = {
+        val nextCfg = config.copy(
+            mode = mode,
+            duration = validDuration,
+            work = workMinutes.coerceIn(1, 120),
+            rest = if (mode == FocusMode.Pomodoro) shortBreakMinutes.coerceIn(0, 120) else 0,
+            longBreak = if (mode == FocusMode.Pomodoro) longBreakMinutes.coerceIn(0, 120) else 0,
+            roundsBeforeLongBreak = roundsBeforeLong.coerceIn(1, 12),
+            flowBreakRatio = if (mode == FocusMode.Flow) flowRatio.coerceIn(0, 20) else 0,
+        )
+        run { store.start(base, profile, labelText, nextCfg, selectedColorHex) }
+    }
+
+    if (immersive && session != null) {
+        Dialog(
+            onDismissRequest = { immersive = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                    FocusTimerHero(
+                        session = session,
+                        elapsed = elapsed,
+                        base = base,
+                        idleDurationMinutes = validDuration,
+                        idleWorkMinutes = workMinutes.coerceIn(1, 120),
+                        idleMode = mode,
+                        idleLabel = labelText,
+                        idleLabelColorHex = selectedColorHex,
+                        hapticsEnabled = config.hapticsEnabled,
+                        immersive = true,
+                        onToggleImmersive = { immersive = false },
+                        onStart = startAction,
+                        onPauseResume = { run { store.pauseResume() } },
+                        onSkip = { run { store.skipPhase() } },
+                        onTakeFlowBreak = { run { store.takeFlowBreak() } },
+                        onReset = { run { store.resetSession() } },
+                        onFinish = { run { store.finish() } },
+                        onCancel = { run { store.finish(cancel = true) } },
+                    )
                 }
-                FieldText(duration, { duration = it.filter(Char::isDigit).take(3) }, R.string.fo_duration)
-                FieldText(label, { label = it.take(80) }, R.string.fo_label)
-                val minutes = duration.toIntOrNull()?.takeIf { it in 1..720 }
-                if (config.rest > 0) Text(stringResource(R.string.fo_pomodoro, config.work, config.rest))
-                if (config.dnd && !store.hasDnd()) Text(stringResource(R.string.fo_dnd_missing))
-                Button(enabled = minutes != null, onClick = {
-                    minutes?.let { run { store.start(base, profile, label, config.copy(duration = it)) } }
-                }) { Text(stringResource(R.string.fo_start)) }
-            } else {
-                Text(stringResource(if (session.paused) R.string.fo_paused else if (session.onBreak(elapsed)) R.string.fo_break else R.string.fo_running))
-                Text(timeLabel(session.phaseRemaining(elapsed)), style = MaterialTheme.typography.displayLarge)
-                Text(stringResource(session.effectiveProfile(base).label))
-                if (session.label.isNotBlank()) Text(session.label)
-                Button(onClick = { run { store.pauseResume() } }) {
-                    Text(stringResource(if (session.paused) R.string.fo_resume else R.string.fo_pause))
-                }
-                OutlinedButton(onClick = { run { store.finish() } }) { Text(stringResource(R.string.fo_finish)) }
-                TextButton(onClick = { run { store.finish(cancel = true) } }) { Text(stringResource(R.string.nf_cancel)) }
             }
         }
-        Text(stringResource(R.string.fo_focus_goal_progress, (history.filter { it.end >= dayKey }.sumOf { it.focused } / MINUTE).toInt(),
-            focusGoalForView(session, base, profile, configs)))
+    }
+
+    Body {
+        FocusTimerHero(
+            session = session,
+            elapsed = elapsed,
+            base = base,
+            idleDurationMinutes = validDuration,
+            idleWorkMinutes = workMinutes.coerceIn(1, 120),
+            idleMode = mode,
+            idleLabel = labelText,
+            idleLabelColorHex = selectedColorHex,
+            hapticsEnabled = config.hapticsEnabled,
+            immersive = false,
+            onToggleImmersive = { if (session != null) immersive = true },
+            onStart = startAction,
+            onPauseResume = { run { store.pauseResume() } },
+            onSkip = { run { store.skipPhase() } },
+            onTakeFlowBreak = { run { store.takeFlowBreak() } },
+            onReset = { run { store.resetSession() } },
+            onFinish = { run { store.finish() } },
+            onCancel = { run { store.finish(cancel = true) } },
+        )
+
+        if (session == null) {
+            LabCard {
+                LabSegmentedSelector(
+                    selected = mode,
+                    options = FocusMode.entries,
+                    label = { item ->
+                        stringResource(
+                            when (item) {
+                                FocusMode.Pomodoro -> R.string.fo_mode_pomodoro
+                                FocusMode.DeepFocus -> R.string.fo_mode_deep
+                                FocusMode.Flow -> R.string.fo_mode_flow
+                            },
+                        )
+                    },
+                    onSelect = { mode = it },
+                )
+
+                Text(stringResource(R.string.fo_quick_presets), style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    presets.forEach { preset ->
+                        PresetPill(preset.name) { applyPreset(preset) }
+                    }
+                }
+
+                Menu(stringResource(profile.label), Profile.entries, { stringResource(it.label) }) { applyProfileConfig(it) }
+                if (mode != FocusMode.Flow) {
+                    FieldText(duration, { duration = it.filter(Char::isDigit).take(3) }, R.string.fo_duration)
+                }
+
+                if (labels.isNotEmpty()) {
+                    Text(stringResource(R.string.fo_labels), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PresetPill(stringResource(R.string.fo_none), selected = labelText.isBlank() && selectedColorHex == 0L) {
+                            labelText = ""
+                            selectedColorHex = 0L
+                        }
+                        labels.forEach { item ->
+                            val isSelected = labelText == item.name && selectedColorHex == item.colorHex
+                            PresetPill(
+                                text = item.name,
+                                dotColor = Color(item.colorHex),
+                                selected = isSelected,
+                            ) {
+                                labelText = item.name
+                                selectedColorHex = item.colorHex
+                            }
+                        }
+                    }
+                }
+
+                FieldText(labelText, { labelText = it.take(80) }, R.string.fo_label)
+                if (mode == FocusMode.Pomodoro && shortBreakMinutes > 0) {
+                    Text(
+                        stringResource(R.string.fo_pomodoro, workMinutes, shortBreakMinutes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (config.dnd && !store.hasDnd()) {
+                    Text(stringResource(R.string.fo_dnd_missing), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        val todayMin = (history.filter { it.end >= dayKey }.sumOf { it.focused } / MINUTE).toInt()
+        Text(
+            stringResource(R.string.fo_focus_goal_progress, todayMin, focusGoalForView(session, base, profile, configs)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         history.firstOrNull()?.let {
-            Text(stringResource(if (it.complete) R.string.fo_last_complete else R.string.fo_last_interrupted, (it.focused / MINUTE).toInt()))
+            Text(
+                stringResource(if (it.complete) R.string.fo_last_complete else R.string.fo_last_interrupted, (it.focused / MINUTE).toInt()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        if (Build.VERSION.SDK_INT >= 33) TextButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-            Text(stringResource(R.string.fo_allow_alerts))
+        if (Build.VERSION.SDK_INT >= 33) {
+            TextButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                Text(stringResource(R.string.fo_allow_alerts))
+            }
         }
-        Text(stringResource(R.string.fo_alert_limit))
+        Text(
+            stringResource(R.string.fo_alert_limit),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileView(store: FocusStore, base: Profile, configs: Map<Profile, FocusConfig>, run: Run) {
+private fun ProfileView(
+    store: FocusStore,
+    base: Profile,
+    configs: Map<Profile, FocusConfig>,
+    labels: List<FocusLabel>,
+    presets: List<FocusPreset>,
+    run: Run,
+) {
     var profile by rememberSaveable(base) { mutableStateOf(base) }
     val config = configs[profile] ?: FocusConfig()
+    var mode by rememberSaveable(profile, config) { mutableStateOf(config.mode) }
     var duration by rememberSaveable(profile, config) { mutableStateOf(config.duration.toString()) }
     var work by rememberSaveable(profile, config) { mutableStateOf(config.work.toString()) }
     var rest by rememberSaveable(profile, config) { mutableStateOf(config.rest.toString()) }
+    var longBreak by rememberSaveable(profile, config) { mutableStateOf(config.longBreak.toString()) }
+    var roundsBeforeLong by rememberSaveable(profile, config) { mutableStateOf(config.roundsBeforeLongBreak.toString()) }
+    var flowRatio by rememberSaveable(profile, config) { mutableStateOf(config.flowBreakRatio.toString()) }
     var goal by rememberSaveable(profile, config) { mutableStateOf(config.goal.toString()) }
     var focusGoal by rememberSaveable(profile, config) { mutableStateOf(config.focusGoal.toString()) }
     var apps by rememberSaveable(profile, config) { mutableStateOf(config.distractions.sorted().joinToString(", ")) }
     var dnd by rememberSaveable(profile, config) { mutableStateOf(config.dnd) }
+    var haptics by rememberSaveable(profile, config) { mutableStateOf(config.hapticsEnabled) }
+
+    var newLabelName by rememberSaveable { mutableStateOf("") }
+    var newLabelColor by rememberSaveable { mutableLongStateOf(defaultFocusLabelColors.first()) }
+    var newPresetName by rememberSaveable { mutableStateOf("") }
+
     val context = LocalContext.current
-    val saved = listOf(duration, work, rest, goal, focusGoal).map { it.toIntOrNull() ?: -1 }
-    val valid = saved[0] in 1..720 && saved[1] in 1..120 && saved[2] in 0..120 && saved[3] in 1..1440 && saved[4] in 1..1440
+    val saved = listOf(duration, work, rest, longBreak, roundsBeforeLong, flowRatio, goal, focusGoal)
+        .map { it.toIntOrNull() ?: -1 }
+    val valid = saved[0] in 1..720 &&
+        saved[1] in 1..120 &&
+        saved[2] in 0..120 &&
+        saved[3] in 0..120 &&
+        saved[4] in 1..12 &&
+        saved[5] in 0..20 &&
+        saved[6] in 1..1440 &&
+        saved[7] in 1..1440
+
     Body {
-        Menu(stringResource(profile.label), Profile.entries, { stringResource(it.label) }) { profile = it }
-        FieldText(duration, { duration = it.take(3) }, R.string.fo_duration)
-        FieldText(work, { work = it.take(3) }, R.string.fo_work)
-        FieldText(rest, { rest = it.take(3) }, R.string.fo_rest)
-        FieldText(focusGoal, { focusGoal = it.take(4) }, R.string.fo_focus_goal)
-        FieldText(goal, { goal = it.take(4) }, R.string.fo_goal)
-        FieldText(apps, { apps = it.take(2000) }, R.string.fo_distractions)
-        Toggle(R.string.fo_dnd, dnd) { dnd = it }
-        Text(stringResource(R.string.fo_dnd_explain))
-        OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }) {
-            Text(stringResource(R.string.fo_dnd_access))
+        LabCard {
+            Menu(stringResource(profile.label), Profile.entries, { stringResource(it.label) }) { profile = it }
+            LabSegmentedSelector(
+                selected = mode,
+                options = FocusMode.entries,
+                label = { item ->
+                    stringResource(
+                        when (item) {
+                            FocusMode.Pomodoro -> R.string.fo_mode_pomodoro
+                            FocusMode.DeepFocus -> R.string.fo_mode_deep
+                            FocusMode.Flow -> R.string.fo_mode_flow
+                        },
+                    )
+                },
+                onSelect = { mode = it },
+            )
+            FieldText(duration, { duration = it.filter(Char::isDigit).take(3) }, R.string.fo_duration)
+            FieldText(work, { work = it.filter(Char::isDigit).take(3) }, R.string.fo_work)
+            FieldText(rest, { rest = it.filter(Char::isDigit).take(3) }, R.string.fo_rest)
+            FieldText(longBreak, { longBreak = it.filter(Char::isDigit).take(3) }, R.string.fo_long_break)
+            FieldText(roundsBeforeLong, { roundsBeforeLong = it.filter(Char::isDigit).take(2) }, R.string.fo_rounds_long_break)
+            FieldText(flowRatio, { flowRatio = it.filter(Char::isDigit).take(2) }, R.string.fo_flow_ratio)
+            FieldText(focusGoal, { focusGoal = it.filter(Char::isDigit).take(4) }, R.string.fo_focus_goal)
+            FieldText(goal, { goal = it.filter(Char::isDigit).take(4) }, R.string.fo_goal)
+            FieldText(apps, { apps = it.take(2000) }, R.string.fo_distractions)
+            Toggle(R.string.fo_haptics, haptics) { haptics = it }
+            Toggle(R.string.fo_dnd, dnd) { dnd = it }
+            Text(stringResource(R.string.fo_dnd_explain), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }) {
+                Text(stringResource(R.string.fo_dnd_access))
+            }
+            LabPrimaryButton(
+                text = stringResource(R.string.fo_save),
+                enabled = valid,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    val packages = apps.split(',').map(String::trim).filter(String::isNotBlank).toSet()
+                    run {
+                        store.configure(
+                            profile,
+                            FocusConfig(
+                                duration = saved[0],
+                                work = saved[1],
+                                rest = saved[2],
+                                dnd = dnd,
+                                goal = saved[6],
+                                distractions = packages,
+                                focusGoal = saved[7],
+                                mode = mode,
+                                longBreak = saved[3],
+                                roundsBeforeLongBreak = saved[4],
+                                flowBreakRatio = saved[5],
+                                hapticsEnabled = haptics,
+                            ),
+                        )
+                    }
+                },
+            )
+            Text(stringResource(R.string.fo_rule_scope), style = MaterialTheme.typography.bodySmall)
         }
-        Button(enabled = valid, onClick = {
-            val packages = apps.split(',').map(String::trim).filter(String::isNotBlank).toSet()
-            run { store.configure(profile, FocusConfig(saved[0], saved[1], saved[2], dnd, saved[3], packages, saved[4])) }
-        }) { Text(stringResource(R.string.fo_save)) }
-        Text(stringResource(R.string.fo_rule_scope))
+
+        LabCard {
+            Text(stringResource(R.string.fo_custom_presets), style = MaterialTheme.typography.titleMedium)
+            FieldText(newPresetName, { newPresetName = it.take(40) }, R.string.fo_preset_name)
+            LabSecondaryButton(
+                text = stringResource(R.string.fo_save_preset),
+                enabled = valid && newPresetName.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    val preset = FocusPreset(
+                        id = UUID.randomUUID().toString(),
+                        name = newPresetName.trim(),
+                        mode = mode,
+                        profile = profile,
+                        durationMinutes = saved[0],
+                        workMinutes = saved[1],
+                        shortBreakMinutes = saved[2],
+                        longBreakMinutes = saved[3],
+                        roundsBeforeLongBreak = saved[4],
+                        flowBreakRatio = saved[5],
+                    )
+                    newPresetName = ""
+                    run { store.savePreset(preset) }
+                },
+            )
+            presets.forEach { preset ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(preset.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { run { store.deletePreset(preset.id) } }) {
+                        Text(stringResource(R.string.fo_delete))
+                    }
+                }
+            }
+        }
+
+        LabCard {
+            Text(stringResource(R.string.fo_labels), style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                defaultFocusLabelColors.forEach { colorHex ->
+                    val selected = newLabelColor == colorHex
+                    Surface(
+                        onClick = { newLabelColor = colorHex },
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        color = Color(colorHex),
+                        border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface) else null,
+                    ) {}
+                }
+            }
+            FieldText(newLabelName, { newLabelName = it.take(40) }, R.string.fo_label_name)
+            LabSecondaryButton(
+                text = stringResource(R.string.fo_add_label),
+                enabled = newLabelName.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    val label = FocusLabel(UUID.randomUUID().toString(), newLabelName.trim(), newLabelColor)
+                    newLabelName = ""
+                    run { store.saveLabel(label) }
+                },
+            )
+            labels.forEach { item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color(item.colorHex)))
+                    Text(item.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { run { store.deleteLabel(item.id) } }) {
+                        Text(stringResource(R.string.fo_delete))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -347,32 +710,34 @@ private fun UsageView(store: FocusStore, config: FocusConfig, dayKey: Long, run:
 }
 
 @Composable
-private fun HistoryView(store: FocusStore, records: List<FocusRecord>, goal: Int, dayKey: Long, run: Run) {
-    var confirm by rememberSaveable { mutableStateOf(false) }
-    val completed = records.count { it.complete }
-    Body {
-        Text(stringResource(R.string.fo_focus_goal_progress, (records.filter { it.end >= dayKey }.sumOf { it.focused } / MINUTE).toInt(), goal))
-        Text(stringResource(R.string.fo_week_focus, (records.filter { it.end >= usageDay(6) }.sumOf { it.focused } / MINUTE).toInt()))
-        Text(stringResource(R.string.fo_history_stats, completed, records.size - completed,
-            if (records.isEmpty()) 0 else completed * 100 / records.size))
-        if (records.isEmpty()) Text(stringResource(R.string.fo_no_history))
-        records.take(100).forEach { item ->
-            Panel {
-                Text(item.label.ifBlank { stringResource(item.profile.label) })
-                Text(DateFormat.getDateTimeInstance().format(Date(item.end)))
-                Text(stringResource(if (item.complete) R.string.fo_last_complete else R.string.fo_last_interrupted,
-                    (item.focused / MINUTE).toInt()))
+private fun PresetPill(
+    text: String,
+    dotColor: Color? = null,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tokens = LabThemeTokens.current
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(tokens.badgeCorner),
+        color = if (selected) scheme.primaryContainer else tokens.surfaceSubtle,
+        contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
+        border = BorderStroke(
+            width = if (selected) maxOf(tokens.borderWidth, 1.5.dp) else tokens.borderWidth,
+            color = if (selected) scheme.primary else tokens.cardBorder,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (dotColor != null) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(dotColor))
             }
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
-        if (records.isNotEmpty()) TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.fo_clear)) }
     }
-    if (confirm) Confirm(R.string.fo_clear, R.string.fo_clear_detail, { confirm = false }) {
-        confirm = false
-        run { store.clearHistory() }
-    }
-}
-
-private fun timeLabel(ms: Long): String {
-    val seconds = (ms + 999) / 1000
-    return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
 }

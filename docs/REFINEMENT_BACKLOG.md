@@ -1,6 +1,6 @@
 # DroidLab Refinement Backlog
 
-Baseline: `v0.8.2-alpha` (`dce8112`) → Verified `v0.8.3-alpha` prerelease (`fix/audit-hardening` code `694c694` + dual-device QA checkpoint, `165/165` unit tests per variant, `0` lint errors, `21/21` JNI, `6/6` fixtures; `RMX3853` Android 16 & `vivo V2029` Android 12 verified + owner-verified ArchLink/AudioScope; `M AGENTS.md` kept uncommitted).
+Baseline: `v0.8.3-alpha` (`fef7ea2`) → Verified **`v0.8.4-alpha`** FocusOS 2.0 checkpoint (`feature/focusos-2` `d9d23ac`, `171/171` unit tests per variant, `0` lint errors, `21/21` JNI, `6/6` fixtures; `RMX3853` physical check complete for initial `v18` build + post-QA fixes pending second `v18` install verification; Codex FileLab 2.0 handoff in [CODEX_HANDOFF.md](CODEX_HANDOFF.md); `M AGENTS.md` kept uncommitted).
 See [AUDIT_HARDENING.md](AUDIT_HARDENING.md) for all 40 OpenCode audit revalidation records (`33` confirmed, `3` already fixed, `2` partial, `2` deferred) and [DUAL_DEVICE_QA.md](DUAL_DEVICE_QA.md) for physical hardware coverage. Confirmed defects and power findings remain separated from unverified QA matrix coverage below.
 
 ---

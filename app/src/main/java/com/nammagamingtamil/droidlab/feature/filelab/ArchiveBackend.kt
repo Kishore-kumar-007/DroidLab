@@ -122,8 +122,7 @@ internal fun detectArchive(file: File): ArchiveFormat {
 private fun ByteArray.u16(offset: Int) = (this[offset].toInt() and 255) or ((this[offset + 1].toInt() and 255) shl 8)
 private fun ByteArray.u32(offset: Int) = u16(offset).toLong() or (u16(offset + 2).toLong() shl 16)
 
-/** Bound the central directory before ZipFile allocates it; inspect Unix entry types before writing. */
-private fun checkZipDirectory(file: File) = RandomAccessFile(file, "r").use { input ->
+internal fun readZipCentralDirectoryHeader(file: File): Triple<Int, Long, Long> = RandomAccessFile(file, "r").use { input ->
     val tail = ByteArray(minOf(input.length(), 65557L).toInt())
     input.seek(input.length() - tail.size)
     input.readFully(tail)
@@ -133,20 +132,29 @@ private fun checkZipDirectory(file: File) = RandomAccessFile(file, "r").use { in
     val count = tail.u16(end + 10)
     val size = tail.u32(end + 12)
     val offset = tail.u32(end + 16)
-    if (count > ZIP_ENTRY_LIMIT || size > 8 * MIB) throw LimitExceeded()
     if (tail.u32(end + 4) != 0L || tail.u16(end + 8) != count) throw UnsupportedArchive()
     val startOfEnd = input.length() - tail.size + end
     if (offset + size != startOfEnd) throw InvalidArchive()
-    input.seek(offset)
-    val fixed = ByteArray(46)
-    repeat(count) {
-        input.readFully(fixed)
-        if (fixed.u32(0) != 0x02014b50L) throw InvalidArchive()
-        val mode = fixed.u16(40) ushr 12
-        if (fixed.u16(8) and 1 != 0 || mode !in listOf(0, 4, 8)) throw UnsupportedArchive()
-        val next = input.filePointer + fixed.u16(28) + fixed.u16(30) + fixed.u16(32)
-        if (next > startOfEnd) throw InvalidArchive()
-        input.seek(next)
+    Triple(count, size, startOfEnd)
+}
+
+/** Bound the central directory before ZipFile allocates it; inspect Unix entry types before writing. */
+private fun checkZipDirectory(file: File) {
+    val (count, size, startOfEnd) = readZipCentralDirectoryHeader(file)
+    if (count > ZIP_ENTRY_LIMIT || size > 8 * MIB) throw LimitExceeded()
+    val offset = startOfEnd - size
+    RandomAccessFile(file, "r").use { input ->
+        input.seek(offset)
+        val fixed = ByteArray(46)
+        repeat(count) {
+            input.readFully(fixed)
+            if (fixed.u32(0) != 0x02014b50L) throw InvalidArchive()
+            val mode = fixed.u16(40) ushr 12
+            if (fixed.u16(8) and 1 != 0 || mode !in listOf(0, 4, 8)) throw UnsupportedArchive()
+            val next = input.filePointer + fixed.u16(28) + fixed.u16(30) + fixed.u16(32)
+            if (next > startOfEnd) throw InvalidArchive()
+            input.seek(next)
+        }
+        if (input.filePointer != startOfEnd) throw InvalidArchive()
     }
-    if (input.filePointer != startOfEnd) throw InvalidArchive()
 }

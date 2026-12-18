@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.text.selection.SelectionContainer
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -325,7 +326,7 @@ private fun ArchShareControls(card: ArchDeviceCard) {
 private fun ArchDesktopVolume(card: ArchDeviceCard) {
     val sink = card.sinks.singleOrNull { it.default } ?: return
     val actual = ((sink.volume.toLong() * 100 + sink.maximum / 2) / sink.maximum).toInt()
-    var requested by rememberSaveable(sink.name, sink.volume) { mutableStateOf(actual.coerceIn(0, 100).toFloat()) }
+    var requested by rememberSaveable(sink.name, sink.volume) { mutableFloatStateOf(actual.coerceIn(0, 100).toFloat()) }
     Text(stringResource(R.string.al_desktop_volume, sink.description, actual))
     Slider(requested, { requested = it }, valueRange = 0f..100f,
         onValueChangeFinished = { ArchLinkService.active?.systemVolume(card.id, requested.toInt()) })
@@ -345,9 +346,14 @@ private fun ArchDesktopVolume(card: ArchDeviceCard) {
 @Composable
 private fun ArchFileControls(card: ArchDeviceCard) {
     val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-        if (it.isNotEmpty() && !ArchLinkService.submitFiles(context, card.id, it)) {
-            android.widget.Toast.makeText(context, R.string.al_share_failed, android.widget.Toast.LENGTH_SHORT).show()
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                if (!ArchLinkService.submitPreparedFiles(context, card.id, uris)) {
+                    android.widget.Toast.makeText(context, R.string.al_share_failed, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
     if (card.canShareText) TextButton({ picker.launch(arrayOf("*/*")) }, enabled = card.transfer?.running != true) {

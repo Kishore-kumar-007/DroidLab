@@ -438,6 +438,7 @@ private fun PermissionReview(readings: AndroidMeasurements) {
         value = withContext(Dispatchers.IO) { readings.apps() }
     }
     val permissions by produceState<List<Pair<String, Boolean?>>?>(null, readings, selected) {
+        value = null
         value = selected?.let { name -> withContext(Dispatchers.IO) { readings.permissions(name) } }
     }
     Section(R.string.sl_permissions)
@@ -469,9 +470,15 @@ private fun SensorTest(readings: AndroidMeasurements) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val manager = remember(context) { context.getSystemService(SensorManager::class.java) }
-    val sensors = remember(readings) { readings.sensors().filter {
-        it.reportingMode == Sensor.REPORTING_MODE_CONTINUOUS || it.reportingMode == Sensor.REPORTING_MODE_ON_CHANGE
-    } }
+    val loadedSensors by produceState<List<Sensor>?>(null, readings) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            readings.sensors().filter {
+                it.reportingMode == Sensor.REPORTING_MODE_CONTINUOUS || it.reportingMode == Sensor.REPORTING_MODE_ON_CHANGE
+            }
+        }
+    }
+    val sensors = loadedSensors.orEmpty()
     var expanded by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Sensor?>(null) }
     var values by remember { mutableStateOf<List<Float>?>(null) }

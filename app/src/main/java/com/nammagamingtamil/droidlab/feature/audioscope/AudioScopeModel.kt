@@ -50,11 +50,24 @@ internal data class AudioScopeState(
     val error: AudioError? = null,
 )
 
+internal fun <C : Any> releaseActiveController(
+    current: C?,
+    target: C,
+    stopTarget: (C) -> Unit,
+): C? {
+    stopTarget(target)
+    return if (current === target) null else current
+}
+
 internal class AudioScopeRuntime(app: Application) {
     val mutable = MutableStateFlow(AudioScopeState(permissionNeeded = app.needsAudioBluetoothPermission()))
     val state = mutable.asStateFlow()
     val jobs = AudioSessionJobs()
     var controller: AudioScopeController? = null
+
+    fun releaseActiveController(target: AudioScopeController) {
+        controller = releaseActiveController(controller, target) { it.stop() }
+    }
 }
 
 internal class AudioScopeModel(private val app: Application) : AndroidViewModel(app) {

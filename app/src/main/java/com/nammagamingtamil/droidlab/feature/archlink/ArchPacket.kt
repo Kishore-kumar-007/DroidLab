@@ -11,6 +11,7 @@ import com.google.gson.stream.JsonWriter
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.SocketTimeoutException
 import java.io.StringReader
 import java.io.StringWriter
 import java.nio.ByteBuffer
@@ -77,12 +78,24 @@ internal data class ArchPacket(
     }
 }
 
-internal fun readArchPacket(input: InputStream, maxBytes: Int = ARCH_MAX_PACKET): ArchPacket? {
+internal fun readArchPacket(
+    input: InputStream,
+    maxBytes: Int = ARCH_MAX_PACKET,
+    deadlineNanos: Long? = null,
+    nowNanos: () -> Long = System::nanoTime,
+): ArchPacket? {
     require(maxBytes in 1..ARCH_MAX_PACKET)
     // Do not prefetch across the plaintext-to-TLS boundary.
     val frame = ByteArrayOutputStream(minOf(maxBytes, 1024))
     while (true) {
-        when (val next = input.read()) {
+        if (deadlineNanos != null && nowNanos() >= deadlineNanos) {
+            throw SocketTimeoutException("KDE Connect read deadline exceeded")
+        }
+        val next = input.read()
+        if (deadlineNanos != null && nowNanos() >= deadlineNanos && next != 10) {
+            throw SocketTimeoutException("KDE Connect read deadline exceeded")
+        }
+        when (next) {
             -1 -> if (frame.size() == 0) return null else throw IOException("Truncated KDE Connect frame")
             10 -> return ArchPacket.decode(frame.toByteArray()) ?: throw IOException("Invalid KDE Connect frame")
             else -> {

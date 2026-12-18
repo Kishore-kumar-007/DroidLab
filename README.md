@@ -2,7 +2,7 @@
 
 **A local-first Android control center for notifications, focus and device tools.**
 
-DroidLab brings opt-in tools into one dashboard on Android 10 and later. The v0.7.1-alpha source checkpoint on `main` and `develop` includes Foundation and all six core modules. The latest downloadable APK remains v0.6.2-alpha. The v0.7.1-alpha APK is held pending affected-device Play Protect verification. See [Final QA](docs/FINAL_QA_REPORT.md) for the test results and remaining gates.
+DroidLab brings opt-in tools into one dashboard on Android 10 and later. The `v0.7.1-alpha` (`versionCode 12`) source checkpoint remains on `main` and `develop`, while refinement feature branches advance through `v0.8.2-alpha` (`16`) and `v0.8.3-alpha` (`versionCode 17` on `fix/audit-hardening`). The latest downloadable APK remains `v0.6.2-alpha`; newer APKs stay local pending affected-device Play Protect verification. See [Final QA](docs/FINAL_QA_REPORT.md) and [Audit Hardening](docs/AUDIT_HARDENING.md) for current verification details.
 
 ## Project objectives
 
@@ -50,7 +50,7 @@ DroidLab has no accounts, ads or telemetry. Existing modules operate locally. Ar
 
 ## Compatibility and architecture
 
-Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version code 7 at this checkpoint.
+Android 10 or later (minimum API 29). Compile and target SDK are API 34. The package is `com.nammagamingtamil.droidlab`, version `0.8.3-alpha` (`versionCode 17`) on `fix/audit-hardening` (with `v0.7.1-alpha` / `12` integrated on `main` and `develop`).
 
 One Android app module uses Kotlin, Jetpack Compose and Material 3. Feature packages share a Compose shell and manually wired state. Kotlin coroutines and Flow connect UI and storage. Preferences DataStore holds settings and focus sessions, and Room stores NotiFlow history and rules with versioned schemas. See the [architecture guide](docs/ARCHITECTURE.md).
 

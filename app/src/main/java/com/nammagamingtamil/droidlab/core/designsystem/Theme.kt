@@ -9,9 +9,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -655,14 +659,30 @@ fun useDarkTheme(mode: ThemeMode): Boolean = when (mode) {
 }
 
 @Composable
+fun rememberAnimatorDurationScale(): Float {
+    val context = LocalContext.current
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var scale by remember(context) { mutableFloatStateOf(readAnimatorDurationScale(context)) }
+    DisposableEffect(owner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                scale = readAnimatorDurationScale(context)
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return scale
+}
+
+@Composable
 fun LabTheme(
     isDark: Boolean,
     style: ThemeStyle = ThemeStyle.MaterialExpressive,
     effects: VisualEffects = VisualEffects.Standard,
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val animatorScale = remember(context) { readAnimatorDurationScale(context) }
+    val animatorScale = rememberAnimatorDurationScale()
     val resolvedEffects = remember(effects, animatorScale) {
         effectiveVisualEffects(effects, animatorScale)
     }

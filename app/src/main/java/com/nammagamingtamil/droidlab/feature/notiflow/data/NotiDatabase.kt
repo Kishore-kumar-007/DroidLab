@@ -53,7 +53,9 @@ data class Entry(
     @ColumnInfo(defaultValue = "NULL") val suggestedCategory: String? = null,
     @ColumnInfo(defaultValue = "'Neutral'") val interestPrediction: String = "Neutral",
 ) {
-    fun notice(): Notice {
+    fun simulationNotice(): Notice = notice(forSimulation = true)
+
+    fun notice(forSimulation: Boolean = false): Notice {
         val parsedOrigin = NotificationOrigin.entries.firstOrNull { it.name == origin }
             ?: NotificationOrigin.Unknown
         val parsedTopics = topics.split(",")
@@ -71,7 +73,7 @@ data class Entry(
             sender = sender,
             topics = parsedTopics,
             origin = parsedOrigin,
-            assignedCategory = category,
+            assignedCategory = if (forSimulation) null else category,
         )
     }
 }
@@ -94,23 +96,32 @@ data class SavedRule(
     @ColumnInfo(defaultValue = "''") val conditionTreeJson: String = "",
     @ColumnInfo(defaultValue = "''") val presetId: String = "",
 ) {
-    fun domain() = Rule(
-        id = id,
-        name = name,
-        enabled = enabled,
-        pkg = pkg,
-        conditions = conditions,
-        any = any,
-        start = start,
-        end = end,
-        action = action,
-        category = category,
-        minutes = minutes,
-        order = position,
-        profiles = Profile.entries.filter { it.key in profileKeys.split(",") }.toSet(),
-        conditionTree = ConditionTreeCodec.decode(conditionTreeJson),
-        presetId = presetId,
-    )
+    fun domain(): Rule {
+        val rawTree = conditionTreeJson
+        val decodedTree = if (rawTree.isBlank()) null else ConditionTreeCodec.decode(rawTree)
+        val hasCorruptTree = rawTree.isNotBlank() && decodedTree == null
+        val hasImplicitWildcardEmpty = rawTree.isBlank() &&
+            conditions.isEmpty() &&
+            (action != Action.Allow || pkg == "*" || pkg.isBlank())
+        return Rule(
+            id = id,
+            name = name,
+            enabled = enabled,
+            pkg = pkg,
+            conditions = conditions,
+            any = any,
+            start = start,
+            end = end,
+            action = action,
+            category = category,
+            minutes = minutes,
+            order = position,
+            profiles = Profile.entries.filter { it.key in profileKeys.split(",") }.toSet(),
+            conditionTree = decodedTree,
+            presetId = presetId,
+            corrupt = hasCorruptTree || hasImplicitWildcardEmpty,
+        )
+    }
 }
 
 fun Rule.entity() = SavedRule(

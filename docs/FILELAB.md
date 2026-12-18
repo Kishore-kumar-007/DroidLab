@@ -1,6 +1,6 @@
 # FileLab 0.4.1-alpha
 
-Open **FileLab** from the DroidLab dashboard. Its four tools work with Android's document providers and package APIs. DroidLab does not request Internet or broad storage access. Providers shown by the system picker can include cloud-backed documents and may require their own connectivity.
+Open **FileLab** from the DroidLab dashboard. Its four tools work locally with Android's document providers and package APIs and perform no network requests (`INTERNET` in the app manifest is restricted to ArchLink local LAN pairing and SystemLab owner-initiated diagnostics). Providers shown by the system picker can include cloud-backed documents handled by Android itself.
 
 ## Explorer
 

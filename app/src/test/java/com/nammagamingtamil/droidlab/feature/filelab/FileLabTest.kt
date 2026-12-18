@@ -127,4 +127,88 @@ class FileLabTest {
         assertEquals("first->second", secondDone.await())
         assertFalse(states.last().busy)
     }
+
+    @Test fun writeZipDoesNotCloseCallerOwnedOutputStreamTwice() {
+        var closes = 0
+        val delegate = ByteArrayOutputStream()
+        val strictSingleClose = object : java.io.OutputStream() {
+            override fun write(b: Int) = delegate.write(b)
+            override fun write(b: ByteArray, off: Int, len: Int) = delegate.write(b, off, len)
+            override fun flush() = delegate.flush()
+            override fun close() {
+                closes++
+                if (closes > 1) throw IOException("double close")
+                delegate.close()
+            }
+        }
+        strictSingleClose.use { out ->
+            writeZip(out, listOf(ZipSource("hello.txt") { java.io.ByteArrayInputStream("hi".toByteArray()) })) {}
+        }
+        assertEquals(1, closes)
+    }
+
+    @Test fun createdDocumentValidationDeletesOnlyNewOrphanAndRespectsExportLimit() {
+        var deletedNew = 0
+        assertThrows(PartialOutput::class.java) {
+            verifyAndValidateCreatedDoc<String>(
+                returnedAuthority = "auth",
+                returnedId = "new-doc",
+                folderAuthority = "auth",
+                folderIdentity = "auth" to "folder",
+                siblingIdentities = setOf("auth" to "existing"),
+                findChild = { null },
+                deleteCreated = { deletedNew++ },
+                validateCreated = {},
+            )
+        }
+        assertEquals(1, deletedNew)
+
+        // Never delete when returned identity collides with parent folder or existing sibling.
+        var deletedExisting = 0
+        assertThrows(PartialOutput::class.java) {
+            verifyAndValidateCreatedDoc<String>(
+                returnedAuthority = "auth",
+                returnedId = "existing",
+                folderAuthority = "auth",
+                folderIdentity = "auth" to "folder",
+                siblingIdentities = setOf("auth" to "existing"),
+                findChild = { "existing" },
+                deleteCreated = { deletedExisting++ },
+                validateCreated = {},
+            )
+        }
+        assertEquals(0, deletedExisting)
+
+        // Oversized base APK export stream aborts cleanly with LimitExceeded.
+        assertTrue(APK_EXPORT_LIMIT >= 128L * 1024 * 1024)
+        assertThrows(LimitExceeded::class.java) {
+            pump(java.io.ByteArrayInputStream(ByteArray(32)), ByteArrayOutputStream(), limit = 16L) {}
+        }
+    }
+
+    @Test fun apkCentralDirectoryBoundsAreCheckedBeforeZipFileAllocation() {
+        val tempFile = java.nio.file.Files.createTempFile("bounded_apk", ".apk").toFile()
+        try {
+            // Craft minimal valid EOCD reporting > 16 MiB central directory size (should fail header check before ZipFile).
+            val fakeEocd = ByteArray(22).apply {
+                this[0] = 0x50; this[1] = 0x4b; this[2] = 0x05; this[3] = 0x06
+                // totalEntries = 10
+                this[10] = 10; this[11] = 0
+                // centralDirSize = 32 MiB (0x02000000 little-endian)
+                this[12] = 0; this[13] = 0; this[14] = 0; this[15] = 0x02
+            }
+            tempFile.writeBytes(fakeEocd)
+            assertNull(readBoundedApkLibraries(tempFile) {})
+
+            // Valid tiny APK ZIP containing lib/arm64-v8a/libtest.so reads cleanly within bounds.
+            java.util.zip.ZipOutputStream(tempFile.outputStream()).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("lib/arm64-v8a/libtest.so"))
+                zip.write(byteArrayOf(1, 2, 3, 4))
+                zip.closeEntry()
+            }
+            assertEquals(mapOf("arm64-v8a" to listOf("libtest.so")), readBoundedApkLibraries(tempFile) {})
+        } finally {
+            tempFile.delete()
+        }
+    }
 }

@@ -117,9 +117,8 @@ fun ThemePreviewCard(
     effects: VisualEffects,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
-    val animatorScale = remember(context) { readAnimatorDurationScale(context) }
+    val animatorScale = com.nammagamingtamil.droidlab.core.designsystem.rememberAnimatorDurationScale()
     val spec = remember(style, mode, systemDark, effects, animatorScale) {
         buildThemePreviewSpec(style, mode, systemDark, effects, animatorScale)
     }
@@ -289,8 +288,7 @@ fun ThemeStyleSelector(
     onSelect: (ThemeStyle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val animatorScale = remember(context) { readAnimatorDurationScale(context) }
+    val animatorScale = com.nammagamingtamil.droidlab.core.designsystem.rememberAnimatorDurationScale()
     val resolvedEffects = remember(effects, animatorScale) {
         effectiveVisualEffects(effects, animatorScale)
     }

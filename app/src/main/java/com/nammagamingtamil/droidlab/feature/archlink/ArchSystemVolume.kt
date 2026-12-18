@@ -28,10 +28,12 @@ internal object ArchSystemVolume {
             if (list.size > 64) return current
             return list.mapNotNull { value ->
                 val sink = value as? Map<*, *> ?: return@mapNotNull null
-                val name = (sink["name"] as? String)?.takeIf { it.isNotBlank() && it.length <= 256 } ?: return@mapNotNull null
+                val name = (sink["name"] as? String)
+                    ?.takeIf { it.isNotBlank() && it.length <= 256 && it.none(::isUnsafeArchChar) }
+                    ?: return@mapNotNull null
                 val max = units(sink["maxVolume"], 1) ?: return@mapNotNull null
                 val volume = units(sink["volume"]) ?: return@mapNotNull null
-                val desc = (sink["description"] as? String)?.take(160) ?: name
+                val desc = (sink["description"] as? String)?.let { sanitizeArchText(it, 160) }?.ifEmpty { name } ?: name
                 ArchSink(name, desc, volume, max, sink["muted"] == true, sink["enabled"] == true)
             }.distinctBy(ArchSink::name)
         }

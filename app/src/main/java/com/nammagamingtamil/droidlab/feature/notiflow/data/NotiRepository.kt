@@ -84,23 +84,23 @@ class NotiRepository(context: Context) : NotiQueries {
         dao.expireRequests(now - 20_000)
     }
 
-    suspend fun simulate(rule: Rule): Pair<Int, List<Entry>> {
+    suspend fun simulate(rule: Rule): Pair<Int, List<Entry>> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val sample = dao.sample()
-        val observations = sample.map { it.notice() to Instant.ofEpochMilli(it.posted).atZone(ZoneId.systemDefault()).toLocalTime() }
-        return sample.size to preview(rule, observations).map(sample::get)
+        val observations = sample.map { it.simulationNotice() to Instant.ofEpochMilli(it.posted).atZone(ZoneId.systemDefault()).toLocalTime() }
+        sample.size to preview(rule, observations).map(sample::get)
     }
 
     suspend fun simulateAll(
         overrideRules: List<Rule>? = null,
         topicConfig: TopicConfig = TopicConfig.DEFAULT,
         includeDisabledIds: Set<Long> = emptySet(),
-    ): List<Pair<Entry, Decision>> {
+    ): List<Pair<Entry, Decision>> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val sample = dao.sample()
         val rules = overrideRules ?: dao.rules().map(SavedRule::domain)
         val observations = sample.map {
-            it.notice() to Instant.ofEpochMilli(it.posted).atZone(ZoneId.systemDefault()).toLocalTime()
+            it.simulationNotice() to Instant.ofEpochMilli(it.posted).atZone(ZoneId.systemDefault()).toLocalTime()
         }
-        return simulateRuleSet(rules, observations, topicConfig, includeDisabledIds).map { item ->
+        simulateRuleSet(rules, observations, topicConfig, includeDisabledIds).map { item ->
             sample[item.index] to item.decision
         }
     }

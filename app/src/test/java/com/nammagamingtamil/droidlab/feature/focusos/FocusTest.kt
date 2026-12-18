@@ -6,6 +6,7 @@ import com.nammagamingtamil.droidlab.feature.notiflow.capture.launchWithFallback
 import com.nammagamingtamil.droidlab.feature.notiflow.domain.Rule
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -146,5 +147,55 @@ class FocusTest {
         assertEquals(180, focusGoalForView(session, Profile.Normal, Profile.Coding, configs))
         assertEquals(120, focusGoalForView(null, Profile.Normal, Profile.Coding, configs))
         assertEquals(120, focusGoalForView(session, Profile.Coding, Profile.Exam, configs))
+    }
+
+    @Test fun sessionNumericInvariantsRejectZeroOrNegativeDurations() {
+        val zeroWork = decodeFocusSession("""{"id":"1","label":"x","profile":"Exam","previous":"Normal","target":60000,"work":0,"rest":0,"started":1,"boot":1,"anchor":1,"elapsed":0,"paused":false,"dnd":false}""")
+        assertTrue(zeroWork.corrupt)
+        assertNull(zeroWork.value)
+
+        val negativeTarget = decodeFocusSession("""{"id":"1","label":"x","profile":"Exam","previous":"Normal","target":-1,"work":60000,"rest":0,"started":1,"boot":1,"anchor":1,"elapsed":0,"paused":false,"dnd":false}""")
+        assertTrue(negativeTarget.corrupt)
+        assertNull(negativeTarget.value)
+
+        val negativeElapsed = decodeFocusSession("""{"id":"1","label":"x","profile":"Exam","previous":"Normal","target":60000,"work":60000,"rest":0,"started":1,"boot":1,"anchor":1,"elapsed":-5,"paused":false,"dnd":false}""")
+        assertTrue(negativeElapsed.corrupt)
+        assertNull(negativeElapsed.value)
+
+        // Direct construction with zero/negative inputs must not divide by zero.
+        val directBroken = session.copy(target = 0L, work = 0L, rest = -5L, elapsed = -10L)
+        assertTrue(directBroken.total >= 1L)
+        assertEquals(0L, directBroken.focusedAt(0L))
+        assertTrue(directBroken.focusedAt(100L) in 0L..1L)
+        assertEquals(0L, directBroken.phaseRemaining(100L))
+    }
+
+    @Test fun staleDndReconcilesAcrossSessionsAndExpiredSessionStopsOverridingProfile() = runBlocking {
+        // Stale DND must be removed when no session is active, when active session has dnd=false, or on URI mismatch.
+        assertTrue(shouldRemoveOwnedDnd("condition://app/focus/old", null, null))
+        assertTrue(shouldRemoveOwnedDnd("condition://app/focus/old", session.copy(dnd = false), "condition://app/focus/test"))
+        assertTrue(shouldRemoveOwnedDnd("condition://app/focus/old", session.copy(dnd = true), "condition://app/focus/test"))
+        assertFalse(shouldRemoveOwnedDnd("condition://app/focus/test", session.copy(dnd = true), "condition://app/focus/test"))
+        assertFalse(shouldRemoveOwnedDnd(null, session.copy(dnd = false), null))
+
+        // Expired or boot-mismatched sessions cannot override profile before async reconcile finishes.
+        val expiredSession = session.copy(elapsed = session.total)
+        assertFalse(expiredSession.isActiveAt(1_000, 7))
+        assertEquals(Profile.Normal, expiredSession.activeEffectiveProfile(Profile.Normal, 1_000, 7))
+        assertFalse(session.isActiveAt(1_000, 8))
+        assertEquals(Profile.Normal, session.activeEffectiveProfile(Profile.Normal, 1_000, 8))
+        assertTrue(session.isActiveAt(2_000, 7))
+        assertEquals(Profile.Exam, session.activeEffectiveProfile(Profile.Normal, 2_000, 7))
+
+        // Midnight delay helper spans local timezone rollover cleanly.
+        val zone = ZoneId.of("Asia/Kolkata")
+        val beforeMidnight = LocalDate.of(2026, 12, 18).atTime(23, 59, 30).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(30_000L, nextMidnightDelayMillis(beforeMidnight, zone))
+
+        // FocusAlarm helper catches DataStore/runtime failures without crashing process.
+        assertFalse(executeFocusAlarm(true, { false }, { throw java.io.IOException("DataStore read failed") }))
+        var reconciled = false
+        assertTrue(executeFocusAlarm(true, { false }, { reconciled = true }))
+        assertTrue(reconciled)
     }
 }

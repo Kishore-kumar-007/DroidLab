@@ -8,6 +8,35 @@ import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
 
+internal fun isUnsafeArchChar(ch: Char): Boolean =
+    ch.isISOControl() || Character.getType(ch) == Character.FORMAT.toInt() || ch == '\u2028' || ch == '\u2029'
+
+internal fun sanitizeArchText(raw: String, maxChars: Int = 160): String =
+    raw.filterNot(::isUnsafeArchChar).trim().take(maxChars)
+
+internal fun sanitizeArchDisplayName(
+    raw: String,
+    maxUtf8Bytes: Int = 240,
+    fallback: String = "",
+): String {
+    val clean = raw.filterNot(::isUnsafeArchChar).trim()
+    if (clean.isEmpty()) return fallback
+    val out = StringBuilder()
+    var utf8Bytes = 0
+    var index = 0
+    while (index < clean.length) {
+        val cp = Character.codePointAt(clean, index)
+        val count = Character.charCount(cp)
+        val chunk = clean.substring(index, index + count)
+        val chunkBytes = chunk.toByteArray(Charsets.UTF_8).size
+        if (utf8Bytes + chunkBytes > maxUtf8Bytes) break
+        out.append(chunk)
+        utf8Bytes += chunkBytes
+        index += count
+    }
+    return out.toString().trim().ifEmpty { fallback }
+}
+
 internal data class ArchFileOffer(val name: String, val size: Long, val port: Int?)
 
 internal object ArchFileWire {
@@ -15,8 +44,8 @@ internal object ArchFileWire {
     const val maxBytes = 4L * 1024 * 1024 * 1024
 
     fun safeName(name: String): Boolean = name.isNotBlank() && name != "." && name != ".." &&
-        name.toByteArray().size <= 240 &&
-        name.none { it == '/' || it == '\\' || it.isISOControl() }
+        name.toByteArray(Charsets.UTF_8).size <= 240 &&
+        name.none { it == '/' || it == '\\' || isUnsafeArchChar(it) }
 
     fun read(packet: ArchPacket): ArchFileOffer? {
         if (packet.type != ArchShare.TYPE || "text" in packet.body || "url" in packet.body) return null

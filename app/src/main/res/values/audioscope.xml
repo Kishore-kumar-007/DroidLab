@@ -90,4 +90,6 @@
     <string name="as_tab_devices">Devices</string>
     <string name="as_tab_controls">Controls</string>
     <string name="as_no_device_selected">No earbuds selected yet. Open Devices to choose paired earbuds.</string>
+    <string name="as_notify_rationale">Allow notifications so AudioScope can keep active earbud control status and a quick disconnect action in your shade.</string>
+    <string name="as_notify_allow">Allow notifications</string>
 </resources>

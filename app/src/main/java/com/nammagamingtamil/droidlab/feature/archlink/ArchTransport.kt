@@ -33,6 +33,18 @@ private const val identityLimit = 8 * 1024
 private const val handshakeDeadline = 8_000
 private const val maxPeers = 6
 private const val maxUnpaired = 2
+internal const val ARCH_MAX_UNPAIRED_PACKETS = 24
+
+internal class ArchUnpairedBudget(private val maxPackets: Int = ARCH_MAX_UNPAIRED_PACKETS) {
+    private var used = 0
+
+    fun tryConsume(paired: Boolean): Boolean {
+        if (paired) return true
+        if (used >= maxPackets) return false
+        used++
+        return true
+    }
+}
 
 /** KDE Connect LAN v8, following the pinned Android and desktop LAN providers. */
 internal class ArchTransport(
@@ -50,6 +62,7 @@ internal class ArchTransport(
         discover(address.hostAddress)
     }
     private val running = AtomicBoolean()
+    private val closed = AtomicBoolean()
     private val workers = ThreadPoolExecutor(4, 4, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(8))
     private val receivers = ThreadPoolExecutor(0, maxPeers + 4, 10, TimeUnit.SECONDS, SynchronousQueue())
     private val rawSockets = ConcurrentHashMap.newKeySet<Socket>()
@@ -63,12 +76,13 @@ internal class ArchTransport(
 
     @Synchronized
     fun start() {
-        if (!running.compareAndSet(false, true)) return
+        if (closed.get() || !running.compareAndSet(false, true)) return
         try {
             val selected = findArchLan(connectivity) ?: throw IOException("Connect to a local Wi-Fi or Ethernet network")
             // Check persistent identity and pins before advertising to the LAN.
             trust.certificate
             trust.trustedIds()
+            if (closed.get()) throw IOException("Transport closed")
             val tcp = openListener(selected.address)
             server = tcp
             val datagrams = DatagramSocket(null).also { udp = it }
@@ -76,6 +90,7 @@ internal class ArchTransport(
             datagrams.broadcast = true
             datagrams.bind(InetSocketAddress(discoveryPort))
             lan = selected
+            if (closed.get()) throw IOException("Transport closed")
             thread(name = "archlink-discovery", isDaemon = true) { listenUdp(datagrams, selected) }
             thread(name = "archlink-accept", isDaemon = true) { listenTcp(tcp, selected) }
             mdns.announce(myIdentity(), tcp.localPort, selected.network)
@@ -152,8 +167,9 @@ internal class ArchTransport(
             trace("TCP connection accepted")
             if (!local.allows(raw.inetAddress) || !submit {
                     withRawSocket(raw) {
-                        raw.soTimeout = handshakeDeadline
-                        val packet = readArchPacket(raw.getInputStream(), identityLimit) ?: return@withRawSocket false
+                        val deadlineNanos = System.nanoTime() + handshakeDeadline * 1_000_000L
+                        val packet = readPacketUntil(raw, raw.getInputStream(), identityLimit, deadlineNanos)
+                            ?: return@withRawSocket false
                         val identity = ArchIdentity.parse(packet) ?: return@withRawSocket false
                         val targetId = packet.body["targetDeviceId"]
                         val targetProtocol = packet.body["targetProtocolVersion"]
@@ -194,6 +210,7 @@ internal class ArchTransport(
     }
 
     private fun establishTls(raw: Socket, announced: ArchIdentity, tlsClient: Boolean): Boolean {
+        val deadlineNanos = System.nanoTime() + handshakeDeadline * 1_000_000L
         raw.soTimeout = handshakeDeadline
         raw.tcpNoDelay = true
         raw.keepAlive = true
@@ -206,13 +223,16 @@ internal class ArchTransport(
                 it.startsWith("TLS_ECDHE_") && ("_GCM_" in it || "_CHACHA20_" in it)
             }.toTypedArray()
             if (!tlsClient) tls.needClientAuth = true
+            val handshakeRemainMs = ((deadlineNanos - System.nanoTime()) / 1_000_000L)
+            if (handshakeRemainMs <= 0L) return false
+            tls.soTimeout = handshakeRemainMs.toInt()
             trace("Starting mutual TLS")
             tls.startHandshake()
             trace("Mutual TLS completed")
             val cert = tls.session.peerCertificates.singleOrNull() as? X509Certificate ?: return false
             validateArchCertificate(announced.id, cert)
             tls.getOutputStream().write(myIdentity().packet().encode())
-            val securePacket = readArchPacket(tls.getInputStream(), identityLimit) ?: return false
+            val securePacket = readPacketUntil(tls, tls.getInputStream(), identityLimit, deadlineNanos) ?: return false
             val identity = ArchIdentity.parse(securePacket) ?: return false
             if (identity.id != announced.id || identity.protocol != announced.protocol ||
                 (trust.isPinnedId(identity.id) && !trust.isPinned(identity.id, cert))) return false
@@ -247,12 +267,17 @@ internal class ArchTransport(
             if (!running.get() || peers[peer.id] !== peer) return
             onConnected(peer)
             val input = peer.socket.getInputStream()
-            val unpairedUntil = SystemClock.elapsedRealtime() + 45_000
+            val unpairedDeadlineNanos = System.nanoTime() + 45_000L * 1_000_000L
+            val unpairedBudget = ArchUnpairedBudget()
             while (running.get() && peers[peer.id] === peer) {
                 val paired = trust.isPinned(peer.id, peer.certificate)
-                if (!paired && SystemClock.elapsedRealtime() > unpairedUntil) break
-                peer.socket.soTimeout = if (paired) 0 else 45_000
-                val packet = readArchPacket(input) ?: break
+                if (!unpairedBudget.tryConsume(paired)) break
+                val packet = if (paired) {
+                    peer.socket.soTimeout = 0
+                    readArchPacket(input) ?: break
+                } else {
+                    readPacketUntil(peer.socket, input, ARCH_MAX_PACKET, unpairedDeadlineNanos) ?: break
+                }
                 if (packet.type == "kdeconnect.pair" || trust.isPinned(peer.id, peer.certificate)) {
                     onPacket(peer, packet)
                 }
@@ -283,17 +308,29 @@ internal class ArchTransport(
         false
     }
 
-    @Synchronized
     override fun close() {
+        closed.set(true)
         running.set(false)
         mdns.close()
-        udp?.close()
+        udp?.closeQuietly()
         server?.closeQuietly()
         peers.values.forEach(ArchPeer::close)
         rawSockets.forEach { it.closeQuietly() }
         workers.shutdownNow()
         receivers.shutdownNow()
         lan = null
+    }
+
+    private fun readPacketUntil(
+        socket: Socket,
+        input: java.io.InputStream,
+        maxBytes: Int,
+        deadlineNanos: Long,
+    ): ArchPacket? {
+        val remainingNs = deadlineNanos - System.nanoTime()
+        if (remainingNs <= 0L) throw java.net.SocketTimeoutException("KDE Connect read deadline exceeded")
+        socket.soTimeout = ((remainingNs + 999_999L) / 1_000_000L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        return readArchPacket(input, maxBytes, deadlineNanos)
     }
 
     private fun openListener(address: InetAddress): ServerSocket {

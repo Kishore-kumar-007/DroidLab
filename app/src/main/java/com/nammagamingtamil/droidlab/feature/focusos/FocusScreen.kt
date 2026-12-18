@@ -24,6 +24,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.nammagamingtamil.droidlab.R
 import com.nammagamingtamil.droidlab.core.designsystem.LabIcons
 import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTab
@@ -38,6 +39,8 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -78,6 +81,10 @@ fun FocusScreen(store: FocusStore, base: Profile) {
             catch (_: Exception) { messages.showSnackbar(error) }
         }
     }
+    val recovered = observe(store.corruptSessionRecovered)
+    val bootNow = remember(store) { store.boot() }
+    val activeSession = current.value?.takeIf { it.isActiveAt(SystemClock.elapsedRealtime(), bootNow) }
+    val dayKey = rememberDayBoundaryKey()
     val tokens = LabThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val holder = rememberSaveableStateHolder()
@@ -95,23 +102,51 @@ fun FocusScreen(store: FocusStore, base: Profile) {
                     onSelect = { tab = it },
                 )
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp)) {
+                    if (recovered.value == true) {
+                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(R.string.fo_recovered_session),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                            TextButton(onClick = { run { store.dismissCorruptRecovery() } }) {
+                                Text(stringResource(android.R.string.ok))
+                            }
+                        }
+                    }
                     if (configs.failed || history.failed || current.failed) Text(error)
                     else if (configs.value == null || history.value == null) CircularProgressIndicator()
                     else holder.SaveableStateProvider(tab.name) {
                         when (tab) {
-                            FocusTab.Timer -> TimerView(store, current.value, base, configs.value.orEmpty(), history.value.orEmpty(), run)
-                            FocusTab.Usage -> UsageView(store, (current.value?.effectiveProfile(base) ?: base).let {
+                            FocusTab.Timer -> TimerView(store, activeSession, base, configs.value.orEmpty(), history.value.orEmpty(), dayKey, run)
+                            FocusTab.Usage -> UsageView(store, (activeSession?.effectiveProfile(base) ?: base).let {
                                 configs.value.orEmpty()[it] ?: FocusConfig()
-                            }, run)
+                            }, dayKey, run)
                             FocusTab.Profiles -> ProfileView(store, base, configs.value.orEmpty(), run)
                             FocusTab.History -> HistoryView(store, history.value.orEmpty(),
-                                focusGoalForView(current.value, base, base, configs.value.orEmpty()), run)
+                                focusGoalForView(activeSession, base, base, configs.value.orEmpty()), dayKey, run)
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun rememberDayBoundaryKey(): Long {
+    val lifecycle = LocalLifecycleOwner.current
+    var dayKey by remember { mutableLongStateOf(usageDay()) }
+    LaunchedEffect(lifecycle) {
+        lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                dayKey = usageDay()
+                delay(nextMidnightDelayMillis(System.currentTimeMillis()))
+            }
+        }
+    }
+    return dayKey
 }
 
 internal fun focusGoalForView(
@@ -126,7 +161,7 @@ internal fun focusGoalForView(
 
 @Composable
 private fun TimerView(store: FocusStore, session: FocusSession?, base: Profile, configs: Map<Profile, FocusConfig>,
-    history: List<FocusRecord>, run: Run) {
+    history: List<FocusRecord>, dayKey: Long, run: Run) {
     var profile by rememberSaveable(base) { mutableStateOf(base) }
     val config = configs[profile] ?: FocusConfig()
     var duration by rememberSaveable(profile, config.duration) { mutableStateOf(config.duration.toString()) }
@@ -171,7 +206,7 @@ private fun TimerView(store: FocusStore, session: FocusSession?, base: Profile, 
                 TextButton(onClick = { run { store.finish(cancel = true) } }) { Text(stringResource(R.string.nf_cancel)) }
             }
         }
-        Text(stringResource(R.string.fo_focus_goal_progress, (history.filter { it.end >= usageDay() }.sumOf { it.focused } / MINUTE).toInt(),
+        Text(stringResource(R.string.fo_focus_goal_progress, (history.filter { it.end >= dayKey }.sumOf { it.focused } / MINUTE).toInt(),
             focusGoalForView(session, base, profile, configs)))
         history.firstOrNull()?.let {
             Text(stringResource(if (it.complete) R.string.fo_last_complete else R.string.fo_last_interrupted, (it.focused / MINUTE).toInt()))
@@ -219,7 +254,7 @@ private fun ProfileView(store: FocusStore, base: Profile, configs: Map<Profile, 
 }
 
 @Composable
-private fun UsageView(store: FocusStore, config: FocusConfig, run: Run) {
+private fun UsageView(store: FocusStore, config: FocusConfig, dayKey: Long, run: Run) {
     val context = LocalContext.current
     val usage = remember(context) { UsageAccess(context) }
     val lifecycle = LocalLifecycleOwner.current
@@ -234,15 +269,20 @@ private fun UsageView(store: FocusStore, config: FocusConfig, run: Run) {
     var pkg by rememberSaveable { mutableStateOf("") }
     var minutes by rememberSaveable { mutableStateOf("") }
     val granted = remember(request) { usage.granted() }
-    val from = usageDay(days - 1)
-    val observed by produceState<List<UsageSpan>?>(null, days, request, granted) {
-        value = if (granted) runCatching { usage.spans(from, System.currentTimeMillis()) }.getOrNull() else null
+    val from = remember(days, dayKey) { usageDay(days - 1) }
+    val observed by produceState<List<UsageSpan>?>(null, days, from, request, granted) {
+        value = null
+        value = if (granted) {
+            withContext(Dispatchers.IO) {
+                runCatching { usage.spans(from, System.currentTimeMillis()) }.getOrNull()
+            }
+        } else null
     }
     val counts = remember(observed) {
         observed.orEmpty().groupingBy { it.pkg }.fold(0L) { total, span -> total + span.end - span.start }
             .entries.sortedByDescending { it.value }
     }
-    val today = usageDay()
+    val today = dayKey
     val todayTotals = remember(observed, today) {
         observed.orEmpty().groupingBy { it.pkg }.fold(0L) { total, span -> total + (span.end - maxOf(today, span.start)).coerceAtLeast(0) }
     }
@@ -267,21 +307,28 @@ private fun UsageView(store: FocusStore, config: FocusConfig, run: Run) {
                     Text(stringResource(R.string.fo_date_usage, DateFormat.getDateInstance().format(Date(begin)), (duration / MINUTE).toInt()))
                 }
                 counts.take(60).forEach { (app, total) ->
-                    val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, app) {
-                        value = withContext(Dispatchers.IO) {
-                            runCatching { context.packageManager.getApplicationIcon(app).toBitmap(48, 48).asImageBitmap() }.getOrNull()
+                    key(app) {
+                        val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, app) {
+                            value = null
+                            value = withContext(Dispatchers.IO) {
+                                runCatching { context.packageManager.getApplicationIcon(app).toBitmap(48, 48).asImageBitmap() }.getOrNull()
+                            }
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        icon?.let { Image(it, null, Modifier.size(24.dp)) }
-                        TextButton(onClick = { pkg = app; minutes = limits[app]?.toString().orEmpty() }) {
-                            Text(stringResource(R.string.fo_date_usage, usage.label(app), (total / MINUTE).toInt()))
+                        val appLabel by produceState(app, app) {
+                            value = app
+                            value = withContext(Dispatchers.IO) { usage.label(app) }
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            icon?.let { Image(it, null, Modifier.size(24.dp)) }
+                            TextButton(onClick = { pkg = app; minutes = limits[app]?.toString().orEmpty() }) {
+                                Text(stringResource(R.string.fo_date_usage, appLabel, (total / MINUTE).toInt()))
+                            }
+                        }
+                        if (app in config.distractions) Text(stringResource(R.string.fo_distraction))
+                        val limit = limits[app]
+                        if (limit != null && (todayTotals[app] ?: 0) >= limit * MINUTE)
+                            Text(stringResource(R.string.fo_limit_warning, appLabel, limit), color = MaterialTheme.colorScheme.error)
                     }
-                    if (app in config.distractions) Text(stringResource(R.string.fo_distraction))
-                    val limit = limits[app]
-                    if (limit != null && (todayTotals[app] ?: 0) >= limit * MINUTE)
-                        Text(stringResource(R.string.fo_limit_warning, usage.label(app), limit), color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -300,11 +347,11 @@ private fun UsageView(store: FocusStore, config: FocusConfig, run: Run) {
 }
 
 @Composable
-private fun HistoryView(store: FocusStore, records: List<FocusRecord>, goal: Int, run: Run) {
+private fun HistoryView(store: FocusStore, records: List<FocusRecord>, goal: Int, dayKey: Long, run: Run) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     val completed = records.count { it.complete }
     Body {
-        Text(stringResource(R.string.fo_focus_goal_progress, (records.filter { it.end >= usageDay() }.sumOf { it.focused } / MINUTE).toInt(), goal))
+        Text(stringResource(R.string.fo_focus_goal_progress, (records.filter { it.end >= dayKey }.sumOf { it.focused } / MINUTE).toInt(), goal))
         Text(stringResource(R.string.fo_week_focus, (records.filter { it.end >= usageDay(6) }.sumOf { it.focused } / MINUTE).toInt()))
         Text(stringResource(R.string.fo_history_stats, completed, records.size - completed,
             if (records.isEmpty()) 0 else completed * 100 / records.size))

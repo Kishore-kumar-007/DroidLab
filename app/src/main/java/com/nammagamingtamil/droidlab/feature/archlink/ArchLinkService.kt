@@ -17,12 +17,15 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.nammagamingtamil.droidlab.R
 import com.nammagamingtamil.droidlab.app.MainActivity
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,12 +82,14 @@ internal class ArchLinkService : Service() {
         var sinks = emptyList<ArchSink>()
         var transfer: ArchTransferState? = null
         var fileJob: ArchFileTransfer? = null
+        var fileJobIsReceive: Boolean = false
         val incomingFiles = ArrayDeque<ArchFileOffer>()
         var listedPlayers = emptySet<String>()
         val players = linkedMapOf<String, ArchMediaPlayer>()
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val packetQueue = Channel<Triple<Int, ArchPeer, ArchPacket>>(capacity = 64)
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private val links = linkedMapOf<String, Link>()
     private var remembered = emptySet<String>()
@@ -115,13 +120,22 @@ internal class ArchLinkService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == SEND_FILES) {
+            val token = intent.getStringExtra(EXTRA_STAGED_TOKEN)
+            val staged = token?.let(::claimStagedBatch)
             if (active === this) {
                 val id = intent.getStringExtra("peer")
                 val clip = intent.clipData
                 val uris = if (clip != null && clip.itemCount in 1..32) {
                     (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
                 } else emptyList()
-                if (id == null || uris.isEmpty() || uris.any { !validShareStream(it.scheme, it.authority, packageName) } || !sendFiles(id, uris)) {
+                val started = when {
+                    id == null -> false
+                    staged != null -> sendStagedFiles(id, staged)
+                    uris.isEmpty() || uris.any { !validShareStream(it.scheme, it.authority, packageName) } -> false
+                    else -> sendFiles(id, uris)
+                }
+                if (!started) {
+                    staged?.let(ArchShareStaging::cleanup)
                     error = R.string.al_share_failed
                     publish()
                 } else {
@@ -129,6 +143,7 @@ internal class ArchLinkService : Service() {
                     publish()
                 }
             } else {
+                staged?.let(ArchShareStaging::cleanup)
                 mutable.update { it.copy(error = R.string.al_share_failed) }
                 stopSelf()
             }
@@ -154,8 +169,15 @@ internal class ArchLinkService : Service() {
         active = this
         publish()
         scope.launch {
+            for ((pktEpoch, peer, packet) in packetQueue) {
+                if (pktEpoch == generation) receive(peer, packet)
+            }
+        }
+        scope.launch {
             try {
+                withContext(Dispatchers.IO) { ArchShareStaging.sweep(stagingDir(applicationContext)) }
                 trust = withContext(Dispatchers.IO) { ArchTrust(applicationContext) }
+                withContext(Dispatchers.IO) { sweepOrphanedPendingDownloads() }
                 remembered = withContext(Dispatchers.IO) { trust.trustedIds() }
                 receiveFiles = trust.receiveFiles()
                 displayName = trust.displayName() ?: defaultDisplayName()
@@ -185,8 +207,9 @@ internal class ArchLinkService : Service() {
     private fun startTransport() {
         val epoch = ++generation
         retryJob?.cancel()
-        transport?.close()
+        val previous = transport
         transport = null
+        if (previous != null) scope.launch(Dispatchers.IO) { previous.close() }
         links.values.forEach { it.timeout?.cancel(); it.fileJob?.cancel() }
         links.clear()
         if (localNetwork == null) {
@@ -206,9 +229,7 @@ internal class ArchLinkService : Service() {
                 }
             },
             onPacket = { peer, packet ->
-                scope.launch {
-                    if (generation == epoch) receive(peer, packet)
-                }
+                packetQueue.trySend(Triple(epoch, peer, packet))
             },
             onDisconnected = { peer ->
                 scope.launch {
@@ -462,14 +483,16 @@ internal class ArchLinkService : Service() {
         }
     }
 
-    private fun defaultDisplayName(): String =
-        android.provider.Settings.Global.getString(contentResolver, "device_name")
-            ?.trim()?.filterNot(Char::isISOControl)?.take(64)?.takeIf(String::isNotBlank) ?: "DroidLab"
+    private fun defaultDisplayName(): String = sanitizeArchDisplayName(
+        android.provider.Settings.Global.getString(contentResolver, "device_name").orEmpty(),
+        maxUtf8Bytes = 240,
+        fallback = "DroidLab",
+    )
 
     fun rename(raw: String) {
         if (!::trust.isInitialized) return
-        val name = raw.trim().take(64)
-        if (name.any(Char::isISOControl)) return
+        val name = sanitizeArchDisplayName(raw, maxUtf8Bytes = 240, fallback = "")
+        if (raw.isNotBlank() && name.isEmpty()) return
         scope.launch {
             try {
                 trust.setDisplayName(name.ifBlank { null })
@@ -494,7 +517,12 @@ internal class ArchLinkService : Service() {
             try {
                 trust.setReceiveFiles(enabled)
                 receiveFiles = enabled
-                if (!enabled) links.values.forEach { it.incomingFiles.clear() }
+                if (!enabled) {
+                    links.values.forEach { link ->
+                        link.incomingFiles.clear()
+                        if (link.fileJobIsReceive) link.fileJob?.cancel()
+                    }
+                }
                 publish()
             } catch (_: java.io.IOException) {
                 error = R.string.al_failed
@@ -518,7 +546,14 @@ internal class ArchLinkService : Service() {
     private fun sendFiles(id: String, uris: List<android.net.Uri>): Boolean {
         val link = links[id]?.takeIf { it.paired && ArchShare.TYPE in it.peer.incomingCapabilities } ?: return false
         if (link.fileJob != null || uris.size !in 1..32) return false
-        startFileJob(link) { it.send(uris) }
+        startFileJob(link, isReceive = false) { it.send(uris) }
+        return true
+    }
+
+    private fun sendStagedFiles(id: String, staged: List<ArchStagedFile>): Boolean {
+        val link = links[id]?.takeIf { it.paired && ArchShare.TYPE in it.peer.incomingCapabilities } ?: return false
+        if (link.fileJob != null || staged.size !in 1..32) return false
+        startFileJob(link, isReceive = false) { it.sendStaged(staged) }
         return true
     }
 
@@ -532,11 +567,27 @@ internal class ArchLinkService : Service() {
     private fun nextIncoming(link: Link) {
         if (link.fileJob != null || !link.paired || !receiveFiles) return
         val offer = link.incomingFiles.removeFirstOrNull() ?: return
-        startFileJob(link) { it.receive(offer) }
+        startFileJob(link, isReceive = true) { it.receive(offer) }
     }
 
-    private fun startFileJob(link: Link, run: (ArchFileTransfer) -> Unit) {
-        val task = ArchFileTransfer(contentResolver, link.peer) { update ->
+    private fun startFileJob(link: Link, isReceive: Boolean, run: (ArchFileTransfer) -> Unit) {
+        val task = ArchFileTransfer(
+            contentResolver,
+            link.peer,
+            canReceive = { !isReceive || receiveFiles },
+            onPendingMediaChanged = { addUri, removeUri ->
+                addUri?.let { u ->
+                    if (::trust.isInitialized) kotlinx.coroutines.runBlocking {
+                        runCatching { trust.addPendingReceiveUri(u.toString()) }
+                    }
+                }
+                removeUri?.let { u ->
+                    if (::trust.isInitialized) kotlinx.coroutines.runBlocking {
+                        runCatching { trust.removePendingReceiveUri(u.toString()) }
+                    }
+                }
+            },
+        ) { update ->
             scope.launch {
                 if (links[link.peer.id] === link) {
                     link.transfer = update
@@ -546,10 +597,12 @@ internal class ArchLinkService : Service() {
             }
         }
         link.fileJob = task
+        link.fileJobIsReceive = isReceive
         scope.launch {
             withContext(Dispatchers.IO) { run(task) }
             if (link.fileJob === task) {
                 link.fileJob = null
+                link.fileJobIsReceive = false
                 nextIncoming(link)
             }
         }
@@ -565,9 +618,10 @@ internal class ArchLinkService : Service() {
         val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val request = uri.hashCode()
         val open = PendingIntent.getActivity(this, request, intent, PendingIntent.FLAG_IMMUTABLE)
+        val safeName = sanitizeArchText(name, 160).ifEmpty { getString(R.string.al_received_file) }
         manager.notify("archlink-file", request, NotificationCompat.Builder(this, channel)
             .setSmallIcon(R.drawable.lab_mark).setContentTitle(getString(R.string.al_received_file))
-            .setContentText(name).setContentIntent(open).setAutoCancel(true).build())
+            .setContentText(safeName).setContentIntent(open).setAutoCancel(true).build())
     }
 
     fun ping(id: String) {
@@ -634,12 +688,30 @@ internal class ArchLinkService : Service() {
             mutable.value = ArchViewState()
         }
         ++generation
+        packetQueue.close()
         if (registered) connectivity.unregisterNetworkCallback(network)
         links.values.forEach { it.fileJob?.cancel() }
         scope.cancel()
-        transport?.close()
+        clearStagedBatches()
+        runCatching { ArchShareStaging.sweep(stagingDir(applicationContext)) }
+        val activeTransport = transport
+        transport = null
+        if (activeTransport != null) {
+            CoroutineScope(Dispatchers.IO).launch { activeTransport.close() }
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
+    }
+
+    private suspend fun sweepOrphanedPendingDownloads() {
+        if (!::trust.isInitialized) return
+        val stale = runCatching { trust.takePendingReceiveUris() }.getOrDefault(emptySet())
+        for (rawUri in stale) {
+            runCatching {
+                val uri = android.net.Uri.parse(rawUri)
+                contentResolver.delete(uri, "${android.provider.MediaStore.MediaColumns.IS_PENDING}=1", null)
+            }
+        }
     }
 
     private fun seconds(): Long = System.currentTimeMillis() / 1000
@@ -647,9 +719,25 @@ internal class ArchLinkService : Service() {
     companion object {
         private const val START = "com.nammagamingtamil.droidlab.archlink.START"
         private const val SEND_FILES = "com.nammagamingtamil.droidlab.archlink.SEND_FILES"
+        private const val EXTRA_STAGED_TOKEN = "staged_token"
         private const val STOP = "com.nammagamingtamil.droidlab.archlink.STOP"
         private const val CHANNEL = "archlink"
         private const val NOTIFICATION = 620
+        private val stagedBatches = mutableMapOf<String, List<ArchStagedFile>>()
+
+        private fun stagingDir(context: Context): File = File(context.cacheDir, "archlink_send")
+
+        private fun claimStagedBatch(token: String): List<ArchStagedFile>? =
+            synchronized(stagedBatches) { stagedBatches.remove(token) }
+
+        private fun clearStagedBatches() {
+            val all = synchronized(stagedBatches) {
+                val values = stagedBatches.values.flatten()
+                stagedBatches.clear()
+                values
+            }
+            ArchShareStaging.cleanup(all)
+        }
         private val mutable = MutableStateFlow(ArchViewState())
         val state = mutable.asStateFlow()
         var active: ArchLinkService? = null
@@ -670,6 +758,61 @@ internal class ArchLinkService : Service() {
             } catch (_: SecurityException) {
                 mutable.value = ArchViewState(ArchStatus.Failed)
             }
+        }
+
+        suspend fun submitPreparedFiles(context: Context, id: String, uris: List<android.net.Uri>): Boolean {
+            if (active == null || uris.size !in 1..32 || uris.any { !validShareStream(it.scheme, it.authority, context.packageName) }) {
+                mutable.update { it.copy(error = R.string.al_share_failed) }
+                return false
+            }
+            val resolver = context.contentResolver
+            uris.forEach { uri ->
+                runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            }
+            val persistedUris = runCatching {
+                resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(hashSetOf()) { it.uri }
+            }.getOrDefault(emptySet())
+            if (uris.all { it in persistedUris }) {
+                return submitFiles(context, id, uris)
+            }
+            val staged = withContext(Dispatchers.IO) {
+                runCatching {
+                    val sources = uris.mapNotNull { uri ->
+                        resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)
+                            ?.use { cursor ->
+                                if (!cursor.moveToFirst() || cursor.isNull(1)) return@use null
+                                val name = cursor.getString(0) ?: return@use null
+                                val size = cursor.getLong(1)
+                                ArchStageSource(name, size) { resolver.openInputStream(uri) }
+                            }
+                    }
+                    if (sources.size != uris.size) return@runCatching null
+                    val total = sources.sumOf { it.size.coerceAtLeast(0L) }
+                    if (total > ArchShareStaging.MAX_STAGED_BYTES) return@runCatching null
+                    ArchShareStaging.stage(stagingDir(context), sources)
+                }.getOrNull()
+            }
+            if (staged != null) {
+                val token = UUID.randomUUID().toString()
+                synchronized(stagedBatches) { stagedBatches[token] = staged }
+                val intent = Intent(context, ArchLinkService::class.java)
+                    .setAction(SEND_FILES)
+                    .putExtra("peer", id)
+                    .putExtra(EXTRA_STAGED_TOKEN, token)
+                val submitted = try {
+                    context.startService(intent) != null
+                } catch (_: SecurityException) {
+                    false
+                } catch (_: IllegalStateException) {
+                    false
+                }
+                if (!submitted) {
+                    claimStagedBatch(token)?.let(ArchShareStaging::cleanup)
+                    mutable.update { it.copy(error = R.string.al_share_failed) }
+                }
+                return submitted
+            }
+            return submitFiles(context, id, uris)
         }
 
         fun submitFiles(context: Context, id: String, uris: List<android.net.Uri>): Boolean {

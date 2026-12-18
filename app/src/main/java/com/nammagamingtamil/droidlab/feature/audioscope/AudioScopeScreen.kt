@@ -2,12 +2,15 @@ package com.nammagamingtamil.droidlab.feature.audioscope
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -49,20 +54,37 @@ private val audioTabs = listOf(
     LabModuleTab(AudioTab.Controls, LabIcons.Tune, R.string.as_tab_controls),
 )
 
+internal fun hasAudioNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+internal fun needsAudioNotificationRationale(sdkInt: Int, granted: Boolean): Boolean = sdkInt >= 33 && !granted
+
 @Composable
 internal fun AudioScopeScreen(model: AudioScopeModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
     var denied by rememberSaveable { mutableStateOf(false) }
+    var notificationsGranted by remember { mutableStateOf(hasAudioNotificationPermission(context)) }
+    var notifyDenied by rememberSaveable { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         denied = !granted
         model.refreshDevices()
     }
-    DisposableEffect(owner, model) {
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsGranted = granted
+        notifyDenied = !granted
+    }
+    DisposableEffect(owner, model, context) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> model.start()
+                Lifecycle.Event.ON_RESUME -> {
+                    notificationsGranted = hasAudioNotificationPermission(context)
+                    if (notificationsGranted) notifyDenied = false
+                    if (!context.needsAudioBluetoothPermission()) denied = false
+                    model.refreshDevices()
+                }
                 Lifecycle.Event.ON_STOP -> model.stop()
                 else -> Unit
             }
@@ -103,6 +125,20 @@ internal fun AudioScopeScreen(model: AudioScopeModel) {
                         if (denied) SettingsLink(R.string.as_app_settings, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                             Uri.fromParts("package", context.packageName, null)))
                     } else {
+                        if (needsAudioNotificationRationale(Build.VERSION.SDK_INT, notificationsGranted)) {
+                            OutlinedCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(stringResource(R.string.as_notify_rationale), style = MaterialTheme.typography.bodySmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton({ notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                                            Text(stringResource(R.string.as_notify_allow))
+                                        }
+                                        if (notifyDenied) SettingsLink(R.string.as_app_settings, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", context.packageName, null)))
+                                    }
+                                }
+                            }
+                        }
                         if (!state.bluetoothEnabled) {
                             Text(stringResource(R.string.as_bluetooth_off))
                             SettingsLink(R.string.as_bluetooth_settings, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
@@ -112,7 +148,8 @@ internal fun AudioScopeScreen(model: AudioScopeModel) {
                         }
                         when (tab) {
                             AudioTab.Devices -> {
-                                Text(stringResource(R.string.as_devices), style = MaterialTheme.typography.titleLarge)
+                                Text(stringResource(R.string.as_devices), style = MaterialTheme.typography.titleLarge,
+                                    modifier = Modifier.semantics { heading() })
                                 if (state.devices.isEmpty() && state.bluetoothEnabled) {
                                     Text(stringResource(R.string.as_no_devices))
                                     SettingsLink(R.string.as_bluetooth_settings, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
@@ -220,9 +257,23 @@ private fun AudioBatteryCard(battery: AudioBattery, connected: Boolean, refresh:
         scanGranted = granted
         if (granted) refresh()
     }
+    DisposableEffect(owner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowGranted = hasAudioCaseScanPermission(context)
+                if (nowGranted != scanGranted) {
+                    scanGranted = nowGranted
+                    if (nowGranted) refresh()
+                }
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.as_battery), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.as_battery), style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() })
             BatteryRow(R.string.as_left, battery.left, now)
             BatteryRow(R.string.as_right, battery.right, now)
             BatteryRow(R.string.as_case, battery.case, now)
@@ -308,7 +359,8 @@ private fun AudioSettings(state: AudioScopeState, change: (AudioControl, Int) ->
 @Composable
 private fun AdvancedAudio(state: AudioScopeState, change: (AudioControl, Int) -> Unit) {
     var requestedQuality by remember(state.selected?.id) { mutableStateOf<Int?>(null) }
-    Text(stringResource(R.string.as_advanced_audio), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.as_advanced_audio), style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.semantics { heading() })
     Text(stringResource(R.string.as_model_codecs))
     if (state.supportedCodecs.isNotEmpty()) {
         Text(stringResource(R.string.as_link_codecs, state.supportedCodecs.joinToString { it.displayName }))
@@ -381,7 +433,8 @@ private fun GestureSelector(label: Int, index: Int, choices: List<AudioGestureAc
 private fun ModeSelector(label: Int, current: Int, options: List<Int>, enabled: Boolean, change: (Int) -> Unit) {
     if (current !in options.indices) return
     Column {
-        Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(label), style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEachIndexed { index, name ->
                 FilterChip(selected = index == current, onClick = { if (index != current) change(index) },

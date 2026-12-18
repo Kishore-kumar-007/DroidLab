@@ -289,7 +289,7 @@ private fun isConditionTreeValid(node: ConditionNode?, depth: Int = 0): Boolean 
     return when (node) {
         is ConditionNode.Leaf -> node.condition.value.isNotBlank()
         is ConditionNode.Not -> isConditionTreeValid(node.child, depth + 1)
-        is ConditionNode.And -> node.children.all { isConditionTreeValid(it, depth + 1) }
+        is ConditionNode.And -> node.children.isNotEmpty() && node.children.all { isConditionTreeValid(it, depth + 1) }
         is ConditionNode.Or -> node.children.isNotEmpty() && node.children.all { isConditionTreeValid(it, depth + 1) }
     }
 }

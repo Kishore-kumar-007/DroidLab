@@ -236,12 +236,12 @@ private fun resolveCardBorder(
 
 /** Smoothly animates layout size changes only when [LabTokens.enableMotion] is enabled. */
 @Composable
-fun labContentSizeModifier(): Modifier {
+fun Modifier.labContentSizeModifier(): Modifier {
     val tokens = LabThemeTokens.current
     return if (tokens.enableMotion) {
-        Modifier.animateContentSize(animationSpec = tween(180))
+        then(Modifier.animateContentSize(animationSpec = tween(180)))
     } else {
-        Modifier
+        this
     }
 }
 

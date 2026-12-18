@@ -29,7 +29,7 @@ def main():
         path = PurePosixPath(args.handset_output)
         if (not args.fixture or ".." in path.parts or len(path.parts) < 5 or
                 path.parts[:3] != ("/", "sdcard", "Documents") or
-                not re.fullmatch(r"DroidLab-Synthetic-[A-Za-z0-9]+", path.parts[3])):
+                not re.fullmatch(r"DroidLab-Synthetic-[A-Za-z0-9-]+", path.parts[3])):
             parser.error("supply one fixture and an output subfolder of the synthetic test tree")
     for name, fixture in manifest.items():
         if args.fixture and name != args.fixture:

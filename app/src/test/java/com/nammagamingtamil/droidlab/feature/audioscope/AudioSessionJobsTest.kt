@@ -64,4 +64,23 @@ class AudioSessionJobsTest {
         secondStarted.await()
         jobs.stop(secondOwner)
     }
+
+    @Test fun teardownCallsStopBeforeClearingActiveControllerAndRespectsApiNotificationGate() {
+        val events = mutableListOf<String>()
+        var currentController: String? = "c1"
+        currentController = releaseActiveController(currentController, "c1") {
+            events += "stop:$it:active=${currentController === it}"
+        }
+        assertNull(currentController)
+        assertEquals(listOf("stop:c1:active=true"), events)
+
+        // Replaced controller must stay intact when stale controller finishes teardown.
+        var newer: String? = "c2"
+        newer = releaseActiveController(newer, "c1") { events += "stop-stale:$it" }
+        assertEquals("c2", newer)
+
+        assertFalse(needsAudioNotificationRationale(32, granted = false))
+        assertTrue(needsAudioNotificationRationale(33, granted = false))
+        assertFalse(needsAudioNotificationRationale(33, granted = true))
+    }
 }

@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 
 private val Context.focusData by preferencesDataStore("focus")
 private val sessionKey = stringPreferencesKey("session")
+private val corruptSessionBackupKey = stringPreferencesKey("corrupt_session_backup")
 private val historyKey = stringPreferencesKey("history")
 private val limitsKey = stringPreferencesKey("limits")
 private val dndKey = stringPreferencesKey("owned_dnd")
@@ -37,6 +38,25 @@ internal const val ACTION_FOCUS_ALARM = "com.nammagamingtamil.droidlab.focusos.A
 
 internal fun isValidFocusAlarmAction(action: String?, hasActiveSession: Boolean = false): Boolean =
     action == Intent.ACTION_BOOT_COMPLETED || action == ACTION_FOCUS_ALARM || (action == null && hasActiveSession)
+
+internal fun shouldRemoveOwnedDnd(
+    storedUri: String?,
+    activeSession: FocusSession?,
+    expectedActiveUri: String?,
+): Boolean = storedUri != null && (activeSession == null || !activeSession.dnd || storedUri != expectedActiveUri)
+
+internal suspend fun executeFocusAlarm(
+    hasAction: Boolean,
+    hasActiveSession: suspend () -> Boolean,
+    reconcile: suspend () -> Unit,
+): Boolean = try {
+    if (hasAction || hasActiveSession()) reconcile()
+    true
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    false
+}
 
 internal data class Decoded<T>(val value: T, val corrupt: Boolean = false)
 
@@ -49,11 +69,14 @@ class FocusStore(private val app: Context) {
     private val alarms = app.getSystemService(AlarmManager::class.java)
     private val notifications = app.getSystemService(NotificationManager::class.java)
     val session = data.data.map { decodeFocusSession(it[sessionKey]).value }
+    val corruptSessionRecovered = data.data.map { !it[corruptSessionBackupKey].isNullOrBlank() }
     val history = data.data.map { decodeFocusHistory(it[historyKey]).value }
     val configs = data.data.map { prefs -> Profile.entries.associateWith { decodeFocusConfig(prefs[configKey(it)]) } }
     val limits = data.data.map { prefs -> decodeFocusLimits(prefs[limitsKey]).value }
     fun boot() = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
     fun hasDnd() = notifications.isNotificationPolicyAccessGranted
+
+    suspend fun dismissCorruptRecovery() = data.edit { it.remove(corruptSessionBackupKey) }
 
     suspend fun configure(profile: Profile, config: FocusConfig) = data.edit {
         it[configKey(profile)] = JsonObject().apply {
@@ -86,9 +109,18 @@ class FocusStore(private val app: Context) {
     }
 
     suspend fun start(base: Profile, profile: Profile, label: String, config: FocusConfig) = mutex.withLock {
-        val decoded = decodeFocusSession(data.data.first()[sessionKey])
-        if (decoded.corrupt) throw IllegalStateException("Corrupt stored FocusOS session")
-        if (decoded.value != null) return@withLock
+        val raw = data.data.first()[sessionKey]
+        val decoded = decodeFocusSession(raw)
+        if (decoded.corrupt) {
+            quarantineCorruptSession(raw)
+        } else if (decoded.value != null) {
+            val existing = decoded.value
+            val now = SystemClock.elapsedRealtime()
+            val bootNow = boot()
+            if (existing.isActiveAt(now, bootNow)) return@withLock
+            end(existing, existing.elapsedAt(now, bootNow), existing.boot == bootNow)
+        }
+        removeDnd()
         val target = config.duration.coerceIn(1, 720) * MINUTE
         val next = FocusSession(UUID.randomUUID().toString(), label.take(80), profile, base, target,
             if (config.rest > 0) config.work.coerceIn(1, 120) * MINUTE else target,
@@ -122,8 +154,12 @@ class FocusStore(private val app: Context) {
         decodeFocusSession(data.data.first()[sessionKey]).value != null
 
     suspend fun reconcile() = mutex.withLock {
-        val decoded = decodeFocusSession(data.data.first()[sessionKey])
-        if (decoded.corrupt) return@withLock
+        val raw = data.data.first()[sessionKey]
+        val decoded = decodeFocusSession(raw)
+        if (decoded.corrupt) {
+            quarantineCorruptSession(raw)
+            return@withLock
+        }
         val active = decoded.value
         if (active == null) {
             removeDnd()
@@ -134,12 +170,28 @@ class FocusStore(private val app: Context) {
             active.boot != boot() -> end(active, elapsed, false)
             elapsed >= active.total -> end(active, elapsed, true, notify = true)
             else -> {
+                reconcileDnd(active)
                 if (!active.paused && elapsed - active.elapsed >= MINUTE) {
                     write(active.copy(elapsed = elapsed, anchor = SystemClock.elapsedRealtime()))
                 }
                 schedule(active)
             }
         }
+    }
+
+    private suspend fun quarantineCorruptSession(raw: String?) {
+        data.edit { prefs ->
+            prefs.remove(sessionKey)
+            if (!raw.isNullOrBlank()) prefs[corruptSessionBackupKey] = raw
+        }
+        alarms.cancel(alarm())
+        removeDnd()
+    }
+
+    private suspend fun reconcileDnd(active: FocusSession?) {
+        val storedUri = data.data.first()[dndKey]
+        val expectedUri = active?.let { conditionUri(it.id).toString() }
+        if (shouldRemoveOwnedDnd(storedUri, active, expectedUri)) removeDnd()
     }
 
     private suspend fun write(active: FocusSession) = data.edit { it[sessionKey] = active.json() }
@@ -213,8 +265,10 @@ class FocusAlarm : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val store = (context.applicationContext as LabApplication).focus
-                if (action != null || store.hasActiveSession()) store.reconcile()
+                withTimeoutOrNull(8_000L) {
+                    val store = (context.applicationContext as? LabApplication)?.focus ?: return@withTimeoutOrNull
+                    executeFocusAlarm(action != null, store::hasActiveSession, store::reconcile)
+                }
             } finally {
                 pending.finish()
             }
@@ -309,6 +363,7 @@ internal fun decodeFocusSession(value: String?): Decoded<FocusSession?> {
     val elapsed = j.get("elapsed").asStrictLong() ?: return Decoded(null, corrupt = true)
     val paused = j.get("paused").asStrictBool() ?: return Decoded(null, corrupt = true)
     val dnd = j.get("dnd").asStrictBool() ?: return Decoded(null, corrupt = true)
+    if (target <= 0L || work <= 0L || rest < 0L || elapsed < 0L) return Decoded(null, corrupt = true)
     return Decoded(FocusSession(id, label, profile, previous, target, work, rest, started, boot, anchor, elapsed, paused, dnd))
 }
 

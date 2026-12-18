@@ -163,15 +163,25 @@ object ConditionTreeCodec {
             }
             "and" -> {
                 val array = obj.getAsJsonArray("children") ?: return null
-                ConditionNode.And(array.mapNotNull { elem ->
-                    if (elem.isJsonObject) fromJson(elem.asJsonObject, depth + 1) else null
-                })
+                if (array.isEmpty) return null
+                val children = mutableListOf<ConditionNode>()
+                for (elem in array) {
+                    if (!elem.isJsonObject) return null
+                    val decoded = fromJson(elem.asJsonObject, depth + 1) ?: return null
+                    children += decoded
+                }
+                ConditionNode.And(children)
             }
             "or" -> {
                 val array = obj.getAsJsonArray("children") ?: return null
-                ConditionNode.Or(array.mapNotNull { elem ->
-                    if (elem.isJsonObject) fromJson(elem.asJsonObject, depth + 1) else null
-                })
+                if (array.isEmpty) return null
+                val children = mutableListOf<ConditionNode>()
+                for (elem in array) {
+                    if (!elem.isJsonObject) return null
+                    val decoded = fromJson(elem.asJsonObject, depth + 1) ?: return null
+                    children += decoded
+                }
+                ConditionNode.Or(children)
             }
             "not" -> {
                 val child = obj.getAsJsonObject("child") ?: return null
@@ -200,6 +210,7 @@ data class Rule(
     val profiles: Set<Profile> = emptySet(),
     val conditionTree: ConditionNode? = null,
     val presetId: String = "",
+    val corrupt: Boolean = false,
 ) {
     fun appliesTo(profile: Profile) = profiles.isEmpty() || profile in profiles
     val destructive get() = action == Action.Dismiss || action == Action.Snooze
@@ -232,16 +243,16 @@ fun matches(
     topicConfig: TopicConfig = TopicConfig.DEFAULT,
 ): Boolean {
     if (!rule.enabled) return false
-    return matchesIgnoringEnabled(rule, notice, time, topicConfig)
+    return matchesPreEnriched(rule, enrichNotice(notice, topicConfig), time)
 }
 
-internal fun matchesIgnoringEnabled(
+internal fun matchesPreEnriched(
     rule: Rule,
-    notice: Notice,
+    enriched: Notice,
     time: LocalTime,
-    topicConfig: TopicConfig = TopicConfig.DEFAULT,
 ): Boolean {
-    if (rule.pkg != "*" && !rule.pkg.equals(notice.pkg, true)) return false
+    if (!rule.enabled || rule.corrupt) return false
+    if (rule.pkg != "*" && !rule.pkg.equals(enriched.pkg, true)) return false
     val minute = time.hour * 60 + time.minute
     val start = rule.start
     val end = rule.end
@@ -249,14 +260,24 @@ internal fun matchesIgnoringEnabled(
         val active = if (start < end) minute in start until end else minute >= start || minute < end
         if (!active) return false
     }
-    val enriched = enrichNotice(notice, topicConfig)
-    val tree = rule.effectiveTree() ?: return true
+    val tree = rule.effectiveTree()
+    if (tree == null) {
+        // Empty conditions are permitted only for explicit non-destructive app-scoped Allow rules.
+        return !rule.destructive && rule.action == Action.Allow && rule.pkg != "*" && rule.pkg.isNotBlank()
+    }
     return evaluateNode(tree, enriched)
 }
 
+internal fun matchesIgnoringEnabled(
+    rule: Rule,
+    notice: Notice,
+    time: LocalTime,
+    topicConfig: TopicConfig = TopicConfig.DEFAULT,
+): Boolean = matchesPreEnriched(rule.copy(enabled = true), enrichNotice(notice, topicConfig), time)
+
 private fun evaluateNode(node: ConditionNode, notice: Notice): Boolean = when (node) {
     is ConditionNode.Leaf -> matchCondition(node.condition, notice)
-    is ConditionNode.And -> node.children.isEmpty() || node.children.all { evaluateNode(it, notice) }
+    is ConditionNode.And -> node.children.isNotEmpty() && node.children.all { evaluateNode(it, notice) }
     is ConditionNode.Or -> node.children.isNotEmpty() && node.children.any { evaluateNode(it, notice) }
     is ConditionNode.Not -> !evaluateNode(node.child, notice)
 }
@@ -329,8 +350,13 @@ fun evaluateDetailed(
     ordered: List<Rule>,
     time: LocalTime,
     topicConfig: TopicConfig = TopicConfig.DEFAULT,
+): Decision = evaluateDetailedPreEnriched(enrichNotice(notice, topicConfig), ordered, time)
+
+internal fun evaluateDetailedPreEnriched(
+    enriched: Notice,
+    ordered: List<Rule>,
+    time: LocalTime,
 ): Decision {
-    val enriched = enrichNotice(notice, topicConfig)
     val defaultCategory = classify(enriched)
     if (enriched.critical || isSensitive(enriched)) {
         val why = if (enriched.critical) {
@@ -346,8 +372,23 @@ fun evaluateDetailed(
             topics = enriched.topics,
         )
     }
-    val rule = ordered.firstOrNull { it.action == Action.Allow && matches(it, enriched, time, topicConfig) }
-        ?: ordered.firstOrNull { matches(it, enriched, time, topicConfig) }
+    val allowRule = ordered.firstOrNull { it.action == Action.Allow && matchesPreEnriched(it, enriched, time) }
+    val candidate = allowRule ?: ordered.firstOrNull { matchesPreEnriched(it, enriched, time) }
+    if (candidate != null &&
+        candidate.destructive &&
+        (enriched.origin == NotificationOrigin.AlertOrSafety ||
+            "severe_weather" in enriched.topics ||
+            "security_alert" in enriched.topics)
+    ) {
+        return Decision(
+            category = defaultCategory,
+            protected = true,
+            explanation = "Protected: safety or emergency alert notification",
+            origin = enriched.origin,
+            topics = enriched.topics,
+        )
+    }
+    val rule = candidate
     val category = when (rule?.action) {
         Action.Priority -> Category.Priority
         Action.Categorize -> rule.category

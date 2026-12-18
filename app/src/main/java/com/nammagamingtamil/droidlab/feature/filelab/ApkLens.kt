@@ -15,6 +15,17 @@ import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.zip.ZipFile
 
+internal const val APK_EXPORT_LIMIT = ZIP_EXPANDED_LIMIT
+
+internal fun readBoundedApkLibraries(file: File, progress: (Long) -> Unit): Map<String, List<String>>? = try {
+    val (count, cdBytes, _) = readZipCentralDirectoryHeader(file)
+    if (count > 100_000 || cdBytes > 16L * MIB) null
+    else ZipFile(file).use { zip ->
+        if (zip.size() > 100_000) null
+        else nativeLibraries(zip.entries().asSequence().map { progress(0); it.name }.toList())
+    }
+} catch (_: IOException) { null } catch (_: SecurityException) { null }
+
 internal data class AppRow(val packageName: String, val label: String)
 internal data class ApkFile(val name: String, val size: Long?, val sha256: String?, val libraries: Map<String, List<String>>?)
 internal data class ApkPermission(val name: String, val granted: Boolean?)
@@ -91,7 +102,7 @@ internal class ApkLens(context: Context, private val documents: Documents) {
         if (files.size == 1 || baseOnly) {
             val tag = if (files.size == 1) "" else "-base-only"
             return documents.write(destination, "$stem$tag.apk", APK_MIME, checkpoint = { progress(0) }) { out ->
-                files.first().inputStream().use { pump(it, out, progress = progress) }
+                files.first().inputStream().use { pump(it, out, limit = APK_EXPORT_LIMIT, progress = progress) }
             }
         }
         val entries = backupNames(names).zip(files).map { (name, file) -> ZipSource(name) { file.inputStream() } }
@@ -106,12 +117,7 @@ internal class ApkLens(context: Context, private val documents: Documents) {
             val name = if (i == 0) "base.apk" else file.name
             val size = if (file.isFile && file.canRead()) file.length() else null
             val digest = try { hash(file.inputStream(), progress) } catch (_: IOException) { null } catch (_: SecurityException) { null }
-            val libraries = try {
-                ZipFile(file).use { zip ->
-                    if (zip.size() > 100_000) null
-                    else nativeLibraries(zip.entries().asSequence().map { progress(0); it.name }.toList())
-                }
-            } catch (_: IOException) { null } catch (_: SecurityException) { null }
+            val libraries = readBoundedApkLibraries(file, progress)
             ApkFile(name, size, digest, libraries)
         }
         val permissions = com.nammagamingtamil.droidlab.core.model.requestedPermissions(pkg, installed)

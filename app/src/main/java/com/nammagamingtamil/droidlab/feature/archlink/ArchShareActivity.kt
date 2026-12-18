@@ -91,7 +91,7 @@ class ArchShareActivity : ComponentActivity() {
                                 sending = true
                                 scope.launch {
                                     if (streams.isNotEmpty()) {
-                                        if (ArchLinkService.submitFiles(this@ArchShareActivity, peer.id, streams)) transferPeer = peer.id
+                                        if (ArchLinkService.submitPreparedFiles(this@ArchShareActivity, peer.id, streams)) transferPeer = peer.id
                                         else failed = true
                                     } else if (ArchLinkService.active?.shareText(peer.id, shared.orEmpty()) == true) finish()
                                     else failed = true
@@ -100,7 +100,11 @@ class ArchShareActivity : ComponentActivity() {
                             }, enabled = !sending && transferPeer == null) { Text(peer.name) }
                         }
                         if (failed) Text(stringResource(R.string.al_share_failed))
-                        Button({ finish() }) { Text(stringResource(android.R.string.cancel)) }
+                        Button({
+                            val activeTransfer = state.devices.firstOrNull { it.id == transferPeer }?.transfer?.running == true
+                            if (activeTransfer) transferPeer?.let { ArchLinkService.active?.cancelFiles(it) }
+                            finish()
+                        }) { Text(stringResource(android.R.string.cancel)) }
                     }
                 }
             }

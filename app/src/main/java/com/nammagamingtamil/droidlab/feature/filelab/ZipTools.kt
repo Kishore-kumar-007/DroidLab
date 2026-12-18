@@ -58,7 +58,8 @@ internal fun writeZip(output: OutputStream, sources: List<ZipSource>, progress: 
         }
         override fun write(b: Int) { record(1); output.write(b) }
         override fun write(b: ByteArray, off: Int, len: Int) { record(len); output.write(b, off, len) }
-        override fun close() = output.close()
+        override fun flush() = output.flush()
+        override fun close() = output.flush()
     }
     ZipOutputStream(capped.buffered()).use { zip ->
         for (source in sources) {

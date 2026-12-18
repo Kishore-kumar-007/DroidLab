@@ -225,16 +225,19 @@ class NotiListener : NotificationListenerService() {
         )
         val topicConfig = settings.topicConfig()
         val result = if (fresh && !summary && base?.deleted != true) {
-            evaluateWithIntelligence(
-                notice = notice,
-                ordered = repository.rulesFor(access.effectiveProfile()),
-                time = LocalTime.now(),
-                topicConfig = topicConfig,
-                classifier = if (settings.intelligenceEnabled) access.learner else null,
-                autoCategorizeLearned = settings.intelligenceEnabled && settings.autoCategorizeLearned,
-                excluded = sbn.packageName in settings.excluded,
-                metadataOnly = metadata,
-            )
+            val rules = repository.rulesFor(access.effectiveProfile())
+            withContext(Dispatchers.Default) {
+                evaluateWithIntelligence(
+                    notice = notice,
+                    ordered = rules,
+                    time = LocalTime.now(),
+                    topicConfig = topicConfig,
+                    classifier = if (settings.intelligenceEnabled) access.learner else null,
+                    autoCategorizeLearned = settings.intelligenceEnabled && settings.autoCategorizeLearned,
+                    excluded = sbn.packageName in settings.excluded,
+                    metadataOnly = metadata,
+                )
+            }
         } else {
             IntelligenceResult(
                 decision = Decision(classify(notice)),

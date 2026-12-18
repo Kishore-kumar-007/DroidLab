@@ -27,6 +27,26 @@ internal data class Doc(
     val identity get() = uri.authority to DocumentsContract.getDocumentId(uri)
 }
 
+internal fun <D> verifyAndValidateCreatedDoc(
+    returnedAuthority: String?,
+    returnedId: String?,
+    folderAuthority: String?,
+    folderIdentity: Pair<String?, String>,
+    siblingIdentities: Set<Pair<String?, String>>,
+    findChild: (Pair<String?, String>) -> D?,
+    deleteCreated: () -> Unit,
+    validateCreated: (D) -> Unit,
+): D {
+    if (returnedAuthority != folderAuthority || returnedId == null) throw PartialOutput()
+    val identity = returnedAuthority to returnedId
+    if (identity == folderIdentity || identity in siblingIdentities) throw PartialOutput()
+    return cleanOnFailure(deleteCreated) {
+        val created = findChild(identity) ?: throw PartialOutput()
+        validateCreated(created)
+        created
+    }
+}
+
 internal class Documents(private val context: Context) {
     private val resolver = context.contentResolver
     private val cache = File(context.cacheDir, "filelab")
@@ -96,15 +116,19 @@ internal class Documents(private val context: Context) {
         val actualName = if (keepBoth) freeName(name, names) else name
         if (!keepBoth && names.any { nameKey(it) == nameKey(name) }) throw NameTaken()
         val returned = DocumentsContract.createDocument(resolver, folder.uri, mime, actualName) ?: throw IOException()
-        if (returned.authority != folder.uri.authority) throw PartialOutput()
-        val identity = returned.authority to DocumentsContract.getDocumentId(returned)
-        if (identity == folder.identity || siblings.any { it.identity == identity }) throw PartialOutput()
-        val created = children(folder).singleOrNull { it.identity == identity } ?: throw PartialOutput()
-        return cleanOnFailure({ remove(created.uri) }) {
-            if ((!keepBoth && created.name != actualName) || created.directory != (mime == Document.MIME_TYPE_DIR) ||
-                names.any { nameKey(it) == nameKey(created.name) }) throw NameTaken()
-            created
-        }
+        return verifyAndValidateCreatedDoc(
+            returnedAuthority = returned.authority,
+            returnedId = DocumentsContract.getDocumentId(returned),
+            folderAuthority = folder.uri.authority,
+            folderIdentity = folder.identity,
+            siblingIdentities = siblings.mapTo(hashSetOf()) { it.identity },
+            findChild = { identity -> children(folder).singleOrNull { it.identity == identity } },
+            deleteCreated = { remove(returned) },
+            validateCreated = { created ->
+                if ((!keepBoth && created.name != actualName) || created.directory != (mime == Document.MIME_TYPE_DIR) ||
+                    names.any { nameKey(it) == nameKey(created.name) }) throw NameTaken()
+            },
+        )
     }
 
     fun rename(parent: Doc, doc: Doc, name: String) {

@@ -36,19 +36,21 @@ internal class ArchMdns(context: Context, private val onAddress: (Inet4Address) 
                 }
                 override fun onUnregistrationFailed(info: NsdServiceInfo, error: Int) = Unit
             }
-            val info = NsdServiceInfo().apply {
-                serviceName = identity.id
-                serviceType = type
-                setPort(port)
-                if (Build.VERSION.SDK_INT >= 33) setNetwork(localNetwork)
-                setAttribute("id", identity.id)
-                setAttribute("name", identity.name)
-                setAttribute("type", identity.type)
-                setAttribute("protocol", identity.protocol.toString())
-            }
             registration = listener
-            runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
-                .onFailure { registration = null }
+            runCatching {
+                val safeName = sanitizeArchDisplayName(identity.name, 240, "DroidLab")
+                val info = NsdServiceInfo().apply {
+                    serviceName = identity.id
+                    serviceType = type
+                    setPort(port)
+                    if (Build.VERSION.SDK_INT >= 33) setNetwork(localNetwork)
+                    setAttribute("id", identity.id)
+                    setAttribute("name", safeName)
+                    setAttribute("type", identity.type)
+                    setAttribute("protocol", identity.protocol.toString())
+                }
+                nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+            }.onFailure { registration = null }
         }
     }
 

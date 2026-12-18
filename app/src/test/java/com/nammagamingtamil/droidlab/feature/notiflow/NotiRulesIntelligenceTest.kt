@@ -2,7 +2,9 @@ package com.nammagamingtamil.droidlab.feature.notiflow
 
 import com.google.gson.JsonParser
 import com.nammagamingtamil.droidlab.feature.notiflow.data.ConditionConverter
+import com.nammagamingtamil.droidlab.feature.notiflow.data.Entry
 import com.nammagamingtamil.droidlab.feature.notiflow.data.NOTI_MIGRATION_2_3_STATEMENTS
+import com.nammagamingtamil.droidlab.feature.notiflow.data.SavedRule
 import com.nammagamingtamil.droidlab.feature.notiflow.domain.*
 import java.io.File
 import java.sql.DriverManager
@@ -288,5 +290,193 @@ class NotiRulesIntelligenceTest {
             }
         }
         assertTrue("500 nested + adaptive evaluations took too long: ${elapsedMs}ms", elapsedMs < 1_500L)
+    }
+
+    @Test fun weatherSafetyAdvisoriesAreProtectedAgainstPresetAndManualDismiss() {
+        val enabledPreset = personalSmartFilterPreset().map { it.copy(enabled = true) }
+        val manualWildcardDismiss = listOf(
+            Rule(
+                name = "Dismiss all weather",
+                enabled = true,
+                pkg = "com.coloros.weather2",
+                action = Action.Dismiss,
+                conditions = listOf(Condition(Field.Package, Operator.Contains, "weather")),
+            ),
+        )
+        val cases = listOf(
+            Notice("com.coloros.weather2", "Heavy Rain Warning", "Expected tonight across the district", "oppo.oplus.weather.remind_info"),
+            Notice("com.coloros.weather2", "Heat Advisory", "High temperature outlook until 17:00", "Silent PUSH"),
+            Notice("com.coloros.weather2", "Storm Warning", "Gusty winds and lightning expected", "oppo.oplus.weather.remind_info"),
+        )
+        val learner = NotiAdaptiveLearner()
+        for (notice in cases) {
+            assertEquals(NotificationOrigin.AlertOrSafety, detectOrigin(notice))
+            val topics = detectTopics(notice)
+            assertTrue("Expected severe_weather for ${notice.title}", "severe_weather" in topics)
+            assertFalse("Routine weather must not tag ${notice.title}", "weather_routine" in topics)
+
+            val presetDecision = evaluateDetailed(notice, enabledPreset, noon)
+            assertNotEquals(Action.Dismiss, presetDecision.rule?.action)
+
+            val manualDecision = evaluateDetailed(notice, manualWildcardDismiss, noon)
+            assertTrue("Expected safety protection against manual dismiss for ${notice.title}", manualDecision.protected)
+            assertNull(manualDecision.rule)
+
+            assertFalse(
+                "Safety alert must not be learned as NotInterested",
+                learner.recordFeedback("safe-${notice.title}", LearningInput(notice), null, InterestDecision.NotInterested, 100L),
+            )
+        }
+
+        val uncertainWeather = Notice("com.example.skywatch", "Today outlook", "Sky condition updated", "misc")
+        assertEquals(NotificationOrigin.Unknown, detectOrigin(uncertainWeather))
+        assertNull(evaluateDetailed(uncertainWeather, enabledPreset, noon).rule)
+
+        val promoFlashAlert = Notice("in.shop.app", "Flash Sale Alert", "Up to 40% off electronics", "promos")
+        assertNotEquals(NotificationOrigin.AlertOrSafety, detectOrigin(promoFlashAlert))
+    }
+
+    @Test fun corruptAndUnsupportedRulesFailClosedInsteadOfWildcardMatch() {
+        val corruptConditionsRule = SavedRule(
+            id = 11L,
+            name = "Broken Dismiss",
+            enabled = true,
+            pkg = "*",
+            conditions = emptyList(),
+            any = false,
+            start = null,
+            end = null,
+            action = Action.Dismiss,
+            category = Category.Unknown,
+            minutes = 30,
+            position = 0,
+            profileKeys = "",
+            conditionTreeJson = "",
+        ).domain()
+
+        val corruptTreeRule = SavedRule(
+            id = 12L,
+            name = "Corrupt AST",
+            enabled = true,
+            pkg = "com.example.app",
+            conditions = emptyList(),
+            any = false,
+            start = null,
+            end = null,
+            action = Action.Dismiss,
+            category = Category.Unknown,
+            minutes = 30,
+            position = 1,
+            profileKeys = "",
+            conditionTreeJson = """{"type":"and","children":[{"type":"unsupported_node"}]}""",
+        ).domain()
+
+        val invalidJsonTreeRule = SavedRule(
+            id = 13L,
+            name = "Invalid JSON AST",
+            enabled = true,
+            pkg = "com.example.app",
+            conditions = listOf(Condition(Field.Package, Operator.Equals, "com.example.app")),
+            any = false,
+            start = null,
+            end = null,
+            action = Action.Dismiss,
+            category = Category.Unknown,
+            minutes = 30,
+            position = 2,
+            profileKeys = "",
+            conditionTreeJson = "{broken-json",
+        ).domain()
+
+        val sample = Notice("com.example.app", "Hello", "Normal message", "general")
+        assertFalse(matches(corruptConditionsRule, sample, noon))
+        assertFalse(matches(corruptTreeRule, sample, noon))
+        assertFalse(matches(invalidJsonTreeRule, sample, noon))
+        assertNull(ConditionTreeCodec.decode("""{"type":"and","children":[{"type":"unsupported_node"}]}"""))
+
+        // Legitimate app-scoped Allow rule with empty conditions continues to work.
+        val appAllow = Rule(name = "Allow WhatsApp", enabled = true, pkg = "com.whatsapp", action = Action.Allow, conditions = emptyList())
+        assertTrue(matches(appAllow, Notice("com.whatsapp", "Hi", "Text", "chat"), noon))
+    }
+
+    @Test fun channelNameAndSenderFieldsMatchAndPreserveExistingRules() {
+        val rule = Rule(
+            name = "VIP Sender on Priority Channel",
+            enabled = true,
+            pkg = "com.whatsapp",
+            action = Action.Allow,
+            conditionTree = ConditionNode.And(
+                listOf(
+                    ConditionNode.Leaf(Condition(Field.ChannelName, Operator.Contains, "Messages")),
+                    ConditionNode.Leaf(Condition(Field.Sender, Operator.Equals, "Priya")),
+                ),
+            ),
+        )
+        val entry = Entry(
+            id = "e1",
+            key = "k1",
+            pkg = "com.whatsapp",
+            label = "WhatsApp",
+            title = "Priya",
+            body = "Call me after 6",
+            expanded = "",
+            channel = "individual_chat_1",
+            platformCategory = "msg",
+            conversation = null,
+            groupKey = null,
+            posted = 1_000L,
+            received = 1_000L,
+            lastPost = 1_000L,
+            updated = 1_000L,
+            logDelivery = true,
+            summary = false,
+            imported = false,
+            critical = false,
+            category = Category.Personal,
+            channelName = "Private Messages",
+            sender = "Priya",
+        )
+        val decision = evaluateDetailed(entry.notice(), listOf(rule), noon)
+        assertEquals(rule, decision.rule)
+        assertTrue(decision.explanation.contains("VIP Sender on Priority Channel"))
+    }
+
+    @Test fun convertingTreeRuleToSimpleModeClearsStaleConditionTree() {
+        val treeRule = personalSmartFilterPreset().first { it.name.contains("Tech Recommendations") }.copy(enabled = true)
+        assertNotNull(treeRule.conditionTree)
+        val flattened = treeRule.copy(
+            conditionTree = null,
+            conditions = listOf(Condition(Field.Title, Operator.ContainsWord, "Rust")),
+        )
+        assertNull(flattened.conditionTree)
+        assertTrue(matches(flattened, Notice("app.revanced.android.youtube", "Learning Rust", "", "5"), noon))
+        assertFalse(matches(flattened, Notice("app.revanced.android.youtube", "Local Ollama guide", "", "5"), noon))
+    }
+
+    @Test fun simulationNoticeEvaluatesPreRuleCategoryInsteadOfStoredHistoricalCategory() {
+        val historical = Entry(
+            id = "e-sim",
+            key = "k-sim",
+            pkg = "com.example.chat",
+            label = "Chat",
+            title = "Weekend Plans",
+            body = "Let's meet",
+            expanded = "",
+            channel = "general",
+            platformCategory = "msg",
+            conversation = null,
+            groupKey = null,
+            posted = 1_000L,
+            received = 1_000L,
+            lastPost = 1_000L,
+            updated = 1_000L,
+            logDelivery = true,
+            summary = false,
+            imported = false,
+            critical = false,
+            category = Category.Priority,
+        )
+        assertEquals(Category.Priority, historical.notice().assignedCategory)
+        assertNull(historical.simulationNotice().assignedCategory)
     }
 }

@@ -80,8 +80,7 @@ fun Settings(
     style: (ThemeStyle) -> Unit = LocalLabThemeActions.current.onStyle,
     effects: (VisualEffects) -> Unit = LocalLabThemeActions.current.onEffects,
 ) {
-    val context = LocalContext.current
-    val animatorScale = remember(context) { readAnimatorDurationScale(context) }
+    val animatorScale = com.nammagamingtamil.droidlab.core.designsystem.rememberAnimatorDurationScale()
     val summary = remember(choices, animatorScale) {
         settingsSummaryState(choices, animatorScale)
     }
@@ -114,7 +113,7 @@ fun Settings(
             onSelect = style,
         )
 
-        LabCard(Modifier.fillMaxWidth().then(labContentSizeModifier())) {
+        LabCard(Modifier.fillMaxWidth().labContentSizeModifier()) {
             LabSectionHeader(
                 title = R.string.ds_visual_effects,
                 subtitle = stringResource(choices.effects.description),

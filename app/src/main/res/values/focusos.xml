@@ -55,4 +55,5 @@
   <string name="fo_no_history">No recorded focus sessions.</string>
   <string name="fo_clear">Delete focus history</string>
   <string name="fo_clear_detail">Delete saved session history from this device.</string>
+  <string name="fo_recovered_session">A corrupted session entry was cleared safely while preserving your settings and history.</string>
 </resources>

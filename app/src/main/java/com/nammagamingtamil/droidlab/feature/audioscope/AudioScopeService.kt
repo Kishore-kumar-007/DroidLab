@@ -103,14 +103,13 @@ internal class AudioScopeService : Service() {
         foregroundStarted = false
         notificationJob?.cancel()
         notificationJob = null
-        if (runtime.controller === controller) runtime.controller = null
+        runtime.releaseActiveController(controller)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
-        if (runtime.controller === controller) runtime.controller = null
-        controller.stop()
+        runtime.releaseActiveController(controller)
         scope.cancel()
         super.onDestroy()
     }

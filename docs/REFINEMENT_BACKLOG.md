@@ -1,7 +1,7 @@
 # DroidLab Refinement Backlog
 
-Baseline: `v0.8.1-alpha` (`0d651f5`) → Current local branch: `v0.8.2-alpha` (`feature/module-navigation`, offline + `RMX3853` verified; awaiting owner commit/push approval).
-Confirmed defects and power findings are separated from unverified QA matrix coverage below.
+Baseline: `v0.8.2-alpha` (`dce8112`) → Current local branch: `v0.8.3-alpha` (`fix/audit-hardening`, offline verified `165/165` unit tests & `0` lint errors; awaiting owner approval for `RMX3853` install & Git commit/push; `M AGENTS.md` kept uncommitted).
+See [AUDIT_HARDENING.md](AUDIT_HARDENING.md) for all 40 OpenCode audit revalidation records (`33` confirmed, `3` already fixed, `2` partial, `2` deferred) and offline hardening fixes implemented in `v0.8.3-alpha`. Confirmed defects and power findings remain separated from unverified QA matrix coverage below.
 
 ---
 

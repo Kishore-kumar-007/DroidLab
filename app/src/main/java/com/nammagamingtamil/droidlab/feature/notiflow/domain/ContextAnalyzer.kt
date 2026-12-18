@@ -203,6 +203,31 @@ private fun isWordChar(c: Char): Boolean = c.isLetterOrDigit() || c == '_'
 private fun hasAnyPhrase(text: String, phrases: Collection<String>): Boolean =
     phrases.any { containsWholeWord(text, it) }
 
+private val weatherSafetyKeywordRegex = Regex(
+    """\b(alert|alerts|warning|warnings|advisory|advisories|emergency)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun isWeatherSafetySignal(notice: Notice): Boolean {
+    val pkg = notice.pkg.lowercase()
+    val ch = notice.channel.trim()
+    val chName = notice.channelName.lowercase()
+    val text = "${notice.title} ${notice.body}"
+    if (hasAnyPhrase(text, severeAlertPhrases) || hasAnyPhrase(chName, severeAlertPhrases)) {
+        return true
+    }
+    val weatherContext = pkg in KnownPackages.WEATHER ||
+        pkg.contains("weather") ||
+        ch.contains("weather", true) ||
+        chName.contains("weather") ||
+        hasAnyPhrase(text, weatherRoutinePhrases)
+    return weatherContext && (
+        weatherSafetyKeywordRegex.containsMatchIn(text) ||
+            weatherSafetyKeywordRegex.containsMatchIn(notice.channelName) ||
+            weatherSafetyKeywordRegex.containsMatchIn(ch)
+        )
+}
+
 fun detectOrigin(notice: Notice): NotificationOrigin {
     val pkg = notice.pkg.lowercase()
     val ch = notice.channel.trim()
@@ -212,9 +237,9 @@ fun detectOrigin(notice: Notice): NotificationOrigin {
     if (notice.critical ||
         notice.platformCategory.equals("alarm", true) ||
         notice.platformCategory.equals("emergency", true) ||
-        hasAnyPhrase(body, severeAlertPhrases) ||
-        hasAnyPhrase(chName, severeAlertPhrases) ||
-        (pkg == KnownPackages.INSTAGRAM && (ch in KnownChannels.IG_PRESERVED_SECURITY || hasAnyPhrase(body, securityAlertPhrases)))
+        isWeatherSafetySignal(notice) ||
+        hasAnyPhrase(body, securityAlertPhrases) ||
+        (pkg == KnownPackages.INSTAGRAM && ch in KnownChannels.IG_PRESERVED_SECURITY)
     ) {
         return NotificationOrigin.AlertOrSafety
     }
@@ -287,8 +312,9 @@ fun detectTopics(
     val text = "${notice.title} ${notice.body}"
     val result = linkedSetOf<String>()
 
-    val isSevere = origin == NotificationOrigin.AlertOrSafety &&
-        (hasAnyPhrase(text, severeAlertPhrases) || hasAnyPhrase(chName, severeAlertPhrases))
+    val isSevere = isWeatherSafetySignal(notice) ||
+        (origin == NotificationOrigin.AlertOrSafety &&
+            (hasAnyPhrase(text, severeAlertPhrases) || hasAnyPhrase(chName, severeAlertPhrases)))
     if (isSevere) {
         result += "severe_weather"
     }

@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -61,6 +62,30 @@ internal class ArchTrust(context: Context) {
         store.edit { prefs ->
             if (name == null) prefs.remove(displayNameKey) else prefs[displayNameKey] = name
         }
+    }
+
+    suspend fun addPendingReceiveUri(uri: String) {
+        store.edit { prefs ->
+            val current = prefs[pendingReceiveUrisKey].orEmpty()
+            prefs[pendingReceiveUrisKey] = (current + uri).take(32).toSet()
+        }
+    }
+
+    suspend fun removePendingReceiveUri(uri: String) {
+        store.edit { prefs ->
+            val current = prefs[pendingReceiveUrisKey].orEmpty()
+            val updated = current - uri
+            if (updated.isEmpty()) prefs.remove(pendingReceiveUrisKey) else prefs[pendingReceiveUrisKey] = updated
+        }
+    }
+
+    suspend fun takePendingReceiveUris(): Set<String> {
+        var found = emptySet<String>()
+        store.edit { prefs ->
+            found = prefs[pendingReceiveUrisKey].orEmpty()
+            prefs.remove(pendingReceiveUrisKey)
+        }
+        return found
     }
 
     @Synchronized
@@ -162,6 +187,7 @@ internal class ArchTrust(context: Context) {
     private companion object {
         val receiveFilesKey = stringPreferencesKey("receive_files")
         val displayNameKey = stringPreferencesKey("display_name")
+        val pendingReceiveUrisKey = stringSetPreferencesKey("pending_receive_uris")
         const val KEY_ALIAS = "droidlab_archlink_identity_v2"
     }
 }

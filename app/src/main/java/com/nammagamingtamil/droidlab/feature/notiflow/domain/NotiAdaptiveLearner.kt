@@ -524,6 +524,13 @@ class NotiAdaptiveLearner(
     private fun isEligibleInput(input: LearningInput): Boolean {
         val n = input.notice
         if (input.excluded || input.metadataOnly || n.critical || isSensitive(n)) return false
+        val enriched = enrichNotice(n, input.topicConfig)
+        if (enriched.origin == NotificationOrigin.AlertOrSafety ||
+            "severe_weather" in enriched.topics ||
+            "security_alert" in enriched.topics
+        ) {
+            return false
+        }
         val rawText = "${n.title} ${n.body} ${n.channelName}".replace("••••", " ").trim()
         val alphaCount = rawText.count { it.isLetter() }
         return alphaCount >= 3 || (n.channel.isNotBlank() && rawText.isNotEmpty())
@@ -647,7 +654,7 @@ fun evaluateWithIntelligence(
     metadataOnly: Boolean = false,
 ): IntelligenceResult {
     val enriched = enrichNotice(notice, topicConfig)
-    val base = evaluateDetailed(enriched, ordered, time, topicConfig)
+    val base = evaluateDetailedPreEnriched(enriched, ordered, time)
     val learningInput = LearningInput(enriched, topicConfig, excluded = excluded, metadataOnly = metadataOnly)
 
     val catPred = if (!base.protected && classifier != null) {

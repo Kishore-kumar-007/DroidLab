@@ -2,7 +2,7 @@
 
 **A local-first Android control center for notifications, focus and device tools.**
 
-DroidLab brings opt-in tools into one dashboard on Android 10 and later. The `v0.7.1-alpha` (`versionCode 12`) source checkpoint remains on `main` and `develop`, while refinement feature branches advance through `v0.8.2-alpha` (`16`) and `v0.8.3-alpha` (`versionCode 17` on `fix/audit-hardening`). The latest downloadable APK remains `v0.6.2-alpha`; newer APKs stay local pending affected-device Play Protect verification. See [Final QA](docs/FINAL_QA_REPORT.md) and [Audit Hardening](docs/AUDIT_HARDENING.md) for current verification details.
+DroidLab brings opt-in tools into one dashboard on Android 10 and later. The `v0.7.1-alpha` (`versionCode 12`) source checkpoint remains on `main` and `develop`, while `v0.8.3-alpha` (`versionCode 17` on `fix/audit-hardening`, tag `v0.8.3-alpha`) is published as a GitHub prerelease APK (`DroidLab-v0.8.3-alpha.apk`). See [Dual-Device QA](docs/DUAL_DEVICE_QA.md), [Audit Hardening](docs/AUDIT_HARDENING.md), and [Final QA](docs/FINAL_QA_REPORT.md) for current verification details.
 
 ## Project objectives
 
@@ -78,19 +78,18 @@ The local APK is `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `g
 
 ## Install or update
 
-Download the APK and checksum from the [v0.5.1-alpha prerelease](https://github.com/Kishore-kumar-007/DroidLab/releases/tag/v0.5.1-alpha). Verify the download with `sha256sum -c DroidLab-v0.5.1-alpha-debug.apk.sha256` from the download directory. The prerelease includes [Corresponding Source](docs/CORRESPONDING_SOURCE.md). The APK is a **debug-signed development build for personal testing**.
+Download the APK and checksum from the [v0.8.3-alpha prerelease](https://github.com/Kishore-kumar-007/DroidLab/releases/tag/v0.8.3-alpha). Verify the download with `sha256sum -c DroidLab-v0.8.3-alpha.apk.sha256` from the download directory. The prerelease includes [Corresponding Source](docs/CORRESPONDING_SOURCE.md) and license notices. The published APK is a non-debuggable `release` build signed with the project's transitional key for personal testing.
 
-For the locally built v0.5.1 APK, run `adb install -r app/build/outputs/apk/debug/app-debug.apk` with an authorized USB debugging device connected. For the v0.3 checkpoint, substitute the downloaded APK path. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a compatible signing certificate. A locally built APK may use a different debug certificate.
+For local builds, run `adb install -r app/build/outputs/apk/release/app-release.apk` (or `app-debug.apk` for debug builds) with an authorized USB debugging device connected. Add `-s DEVICE_SERIAL` before `install` if ADB lists multiple devices. An in-place update requires a matching signing certificate (`7bfa4430ed004bb6d6b257cdf7fd9494cab241cdc9bdd5729231013a18686ae2` SHA-256).
 
 ## Testing and known limitations
 
-The v0.5.1 checkpoint passed 66 unit tests and debug assembly. Lint reported zero errors and 44 warnings. [Build and handset results](docs/PROGRESS.md)
+The `v0.8.3-alpha` checkpoint passed `165` unit tests per build variant (`28` suites), clean debug and release assembly, `0` lint errors (`44` warnings), `21/21` FileLab host JNI tests, and `6/6` archive fixtures. Dual-device physical verification passed on `RMX3853` (Android 16) and `vivo V2029` (Android 12) for ADB installation/upgrade, Design System 2.0 themes, `LabModuleTabBar` & rotation, `NotiFlow` synthetic safety alerts & rule simulation, `FocusOS` session/history checks, `FileLab` `APK Lens`, `SystemLab`, idle wake-lock/CPU hygiene, and zero DroidLab crashes; the owner manually verified `ArchLink` and `AudioScope`. See [Dual-Device QA](docs/DUAL_DEVICE_QA.md) and the [progress log](docs/PROGRESS.md).
 
-The v0.4.1 debug build passed 38 unit tests and assembled with zero lint errors and 43 warnings. Eight instrumentation cases passed on the owner’s handset, including full and selected extraction against reference hashes for RAR4, RAR5, ZIP, TAR and TAR.GZ. The debug APK is 26,163,528 bytes, an increase of 1,682,243 bytes from v0.4.0. Consult the [FileLab compatibility matrix](docs/FILELAB.md#archive-compatibility) and the [progress log](docs/PROGRESS.md) for actual coverage.
-
-- Android may deliver notification alerts before NotiFlow can act. Opening relies on a valid action or a launchable originating app. A successful launch from a valid content intent still needs handset verification.
-- Usage totals estimate observed foreground activity. Limits warn on refresh, and Android may delay background completion alerts.
-- Granted usage measurement, DND behavior and broader device accessibility checks still need verification. See the [progress log](docs/PROGRESS.md).
+- **Affected Android 11 device (`RMX2156`):** Unavailable during QA; Android 11 Helio G95 battery/thermal testing and Play Protect compatibility on that handset remain `BLOCKED`.
+- **Signing & target API:** Transitional key signing stays active pending production key rotation and API 36 target migration ([Release signing](docs/RELEASE_SIGNING.md)).
+- Android may deliver notification alerts before NotiFlow can act; opening relies on a valid `PendingIntent` or a launchable originating app, and live third-party `FLAG_ONE_SHOT` reuse remains partially verified.
+- Usage totals estimate observed foreground activity; daily limits evaluate on refresh and Android may delay background focus completion alerts.
 
 ## Roadmap and development
 

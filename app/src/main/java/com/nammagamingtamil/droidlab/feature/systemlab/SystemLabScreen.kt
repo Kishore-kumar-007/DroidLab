@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -30,8 +31,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.core.designsystem.LabIcons
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTab
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTabBar
+import com.nammagamingtamil.droidlab.core.designsystem.LabThemeTokens
 import com.nammagamingtamil.droidlab.core.designsystem.Page
 import com.nammagamingtamil.droidlab.core.designsystem.Section
+import com.nammagamingtamil.droidlab.core.designsystem.moduleAccent
+import com.nammagamingtamil.droidlab.core.designsystem.onModuleAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -41,30 +48,41 @@ import kotlinx.coroutines.withContext
 
 private val sections = listOf(R.string.sl_device, R.string.sl_monitor, R.string.sl_network, R.string.sl_security)
 
+private val systemTabs = listOf(
+    LabModuleTab(0, LabIcons.SystemLab, R.string.sl_device),
+    LabModuleTab(1, LabIcons.Monitor, R.string.sl_monitor),
+    LabModuleTab(2, LabIcons.Network, R.string.sl_network),
+    LabModuleTab(3, LabIcons.Shield, R.string.sl_security),
+)
+
 @Composable
 internal fun SystemLabScreen() {
     val context = LocalContext.current
     val readings = remember(context) { AndroidMeasurements(context) }
     var section by rememberSaveable { mutableIntStateOf(0) }
+    val holder = rememberSaveableStateHolder()
+    val tokens = LabThemeTokens.current
     val colors = MaterialTheme.colorScheme
     MaterialTheme(colorScheme = colors.copy(
-        primary = if (colors.surface.luminance() < .4f) Color(systemlab.accent) else Color(0xFF006973),
-        onPrimary = if (colors.surface.luminance() < .4f) Color(0xFF00272B) else Color.White,
+        primary = moduleAccent(systemlab, tokens.isDark),
+        onPrimary = onModuleAccent(systemlab, tokens.isDark),
     )) {
         Column(Modifier.fillMaxSize()) {
-            ScrollableTabRow(section, edgePadding = 12.dp) {
-                sections.forEachIndexed { index, title ->
-                    Tab(selected = section == index, onClick = { section = index },
-                        text = { Text(stringResource(title)) })
-                }
-            }
-            key(section) {
-                Page(sections[section]) {
-                    when (section) {
-                        0 -> Device(readings)
-                        1 -> Monitor(readings)
-                        2 -> Network(readings)
-                        3 -> Security(readings)
+            LabModuleTabBar(
+                module = systemlab,
+                tabs = systemTabs,
+                selected = section,
+                onSelect = { section = it },
+            )
+            holder.SaveableStateProvider(section) {
+                key(section) {
+                    Page(sections[section]) {
+                        when (section) {
+                            0 -> Device(readings)
+                            1 -> Monitor(readings)
+                            2 -> Network(readings)
+                            3 -> Security(readings)
+                        }
                     }
                 }
             }

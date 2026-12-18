@@ -20,9 +20,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.core.designsystem.LabBadgeTone
+import com.nammagamingtamil.droidlab.core.designsystem.LabCompactAction
+import com.nammagamingtamil.droidlab.core.designsystem.LabIcons
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTab
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTabBar
+import com.nammagamingtamil.droidlab.core.designsystem.LabStatusBadge
+import com.nammagamingtamil.droidlab.core.designsystem.LabThemeTokens
+import com.nammagamingtamil.droidlab.core.designsystem.moduleAccent
+import com.nammagamingtamil.droidlab.core.designsystem.onModuleAccent
 import com.nammagamingtamil.droidlab.feature.notiflow.capture.NotiAccess
 import com.nammagamingtamil.droidlab.feature.notiflow.data.NotiSettings
 import com.nammagamingtamil.droidlab.feature.notiflow.domain.*
+import com.nammagamingtamil.droidlab.feature.notiflow.notiflow
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
@@ -34,6 +44,13 @@ private enum class Screen(@StringRes val title: Int) {
     Inbox(R.string.nf_inbox), Rules(R.string.nf_rules), Insights(R.string.nf_insights),
     Suggestions(R.string.nf_suggestions), Settings(R.string.nf_settings)
 }
+
+private val notiTabs = listOf(
+    LabModuleTab(Screen.Inbox, LabIcons.Inbox, R.string.nf_inbox),
+    LabModuleTab(Screen.Rules, LabIcons.Rules, R.string.nf_rules),
+    LabModuleTab(Screen.Insights, LabIcons.Insights, R.string.nf_insights),
+    LabModuleTab(Screen.Suggestions, LabIcons.Suggestions, R.string.nf_suggestions),
+)
 
 @Composable
 fun NotiScreen(access: NotiAccess, onBack: () -> Unit) {
@@ -59,34 +76,66 @@ fun NotiScreen(access: NotiAccess, onBack: () -> Unit) {
     }
     BackHandler(onBack = back)
     val holder = rememberSaveableStateHolder()
+    val tokens = LabThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val accent = if (colors.background.red < .5f) Color(0xFF76ADFF) else Color(0xFF175B9D)
-    MaterialTheme(colorScheme = colors.copy(primary = accent, onPrimary = if (colors.background.red < .5f) Color(0xFF10243B) else Color.White)) {
+    val accent = moduleAccent(notiflow, tokens.isDark)
+    val onAccent = onModuleAccent(notiflow, tokens.isDark)
+    MaterialTheme(colorScheme = colors.copy(primary = accent, onPrimary = onAccent)) {
         Scaffold(snackbarHost = { SnackbarHost(messages) }, contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize().widthIn(max = 860.dp).padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.notiflow), Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium)
-                    TextButton(onClick = { selected = Screen.Settings }) { Text(stringResource(R.string.settings)) }
-                }
-                Text(stringResource(status(offer = permission, connected = connected, settings = settings.value, error = captureError)),
-                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Menu(screenLabel(selected), Screen.entries.filter { it != Screen.Settings }, { stringResource(it.title) }) { selected = it }
-                    if (!permission) TextButton(onClick = { openAccess(context, access) }) { Text(stringResource(R.string.nf_access)) }
-                }
-                when {
-                    settings.failed -> Text(stringResource(R.string.nf_error))
-                    settings.value == null -> CircularProgressIndicator()
-                    else -> holder.SaveableStateProvider(selected.name) {
-                        val prefs = checkNotNull(settings.value)
-                        when (selected) {
-                            Screen.Inbox -> Inbox(access, prefs, permission, connected, run, messages)
-                            Screen.Rules -> RulesScreen(access, prefs, run, messages)
-                            Screen.Insights -> Insights(access)
-                            Screen.Suggestions -> Suggestions(access, run, messages)
-                            Screen.Settings -> NotiSettingsScreen(access, prefs, run, messages)
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                LabModuleTabBar(
+                    module = notiflow,
+                    tabs = notiTabs,
+                    selected = selected,
+                    onSelect = { selected = it },
+                )
+                Column(Modifier.weight(1f).fillMaxWidth().widthIn(max = 860.dp).padding(horizontal = 16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val badgeTone = when {
+                            captureError -> LabBadgeTone.Error
+                            !permission -> LabBadgeTone.Warning
+                            settings.value?.capture == true && connected -> LabBadgeTone.Active
+                            else -> LabBadgeTone.Neutral
+                        }
+                        LabStatusBadge(
+                            text = stringResource(status(offer = permission, connected = connected, settings = settings.value, error = captureError)),
+                            tone = badgeTone,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        if (!permission) {
+                            LabCompactAction(
+                                text = stringResource(R.string.nf_access),
+                                onClick = { openAccess(context, access) },
+                                tone = LabBadgeTone.Warning,
+                            )
+                        }
+                        LabCompactAction(
+                            text = stringResource(R.string.settings),
+                            icon = LabIcons.Tune,
+                            onClick = {
+                                selected = if (selected == Screen.Settings) Screen.Inbox else Screen.Settings
+                            },
+                            tone = if (selected == Screen.Settings) LabBadgeTone.Accent else LabBadgeTone.Neutral,
+                            accentColor = accent,
+                        )
+                    }
+                    when {
+                        settings.failed -> Text(stringResource(R.string.nf_error))
+                        settings.value == null -> CircularProgressIndicator()
+                        else -> holder.SaveableStateProvider(selected.name) {
+                            val prefs = checkNotNull(settings.value)
+                            when (selected) {
+                                Screen.Inbox -> Inbox(access, prefs, permission, connected, run, messages)
+                                Screen.Rules -> RulesScreen(access, prefs, run, messages)
+                                Screen.Insights -> Insights(access)
+                                Screen.Suggestions -> Suggestions(access, run, messages)
+                                Screen.Settings -> NotiSettingsScreen(access, prefs, run, messages)
+                            }
                         }
                     }
                 }
@@ -94,8 +143,6 @@ fun NotiScreen(access: NotiAccess, onBack: () -> Unit) {
         }
     }
 }
-
-@Composable private fun screenLabel(screen: Screen) = stringResource(screen.title)
 
 internal fun openAccess(context: Context, access: NotiAccess) {
     runCatching { context.startActivity(access.settingsIntent()) }

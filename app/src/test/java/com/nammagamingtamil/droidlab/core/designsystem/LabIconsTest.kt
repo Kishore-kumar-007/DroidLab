@@ -32,6 +32,18 @@ class LabIconsTest {
         "Pause" to LabIcons.Pause,
         "Play" to LabIcons.Play,
         "Link" to LabIcons.Link,
+        "Inbox" to LabIcons.Inbox,
+        "Rules" to LabIcons.Rules,
+        "Insights" to LabIcons.Insights,
+        "Suggestions" to LabIcons.Suggestions,
+        "Usage" to LabIcons.Usage,
+        "History" to LabIcons.History,
+        "Folder" to LabIcons.Folder,
+        "Archive" to LabIcons.Archive,
+        "Devices" to LabIcons.Devices,
+        "Monitor" to LabIcons.Monitor,
+        "Network" to LabIcons.Network,
+        "Tune" to LabIcons.Tune,
     )
 
     @Test fun allIconsHaveUniform24dpBoundsAndNonEmptyGeometry() {

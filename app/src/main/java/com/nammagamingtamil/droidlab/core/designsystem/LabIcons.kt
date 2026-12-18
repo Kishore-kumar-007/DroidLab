@@ -382,6 +382,193 @@ object LabIcons {
         }
     }
 
+    /** Inbox: rounded tray icon for notification list views. */
+    val Inbox: ImageVector by lazy {
+        buildIcon("LabIcons.Inbox") {
+            labStroke {
+                moveTo(4.0f, 5.0f)
+                horizontalLineTo(20.0f)
+                verticalLineTo(19.0f)
+                horizontalLineTo(4.0f)
+                close()
+                moveTo(4.0f, 13.5f)
+                horizontalLineTo(8.5f)
+                lineTo(10.0f, 16.0f)
+                horizontalLineTo(14.0f)
+                lineTo(15.5f, 13.5f)
+                horizontalLineTo(20.0f)
+            }
+        }
+    }
+
+    /** Rules: stacked filter slider bars. */
+    val Rules: ImageVector by lazy {
+        buildIcon("LabIcons.Rules") {
+            labStroke {
+                moveTo(4.0f, 7.0f)
+                horizontalLineTo(20.0f)
+                moveTo(7.0f, 12.0f)
+                horizontalLineTo(17.0f)
+                moveTo(10.0f, 17.0f)
+                horizontalLineTo(14.0f)
+            }
+        }
+    }
+
+    /** Insights: ascending three-bar analytics glyph. */
+    val Insights: ImageVector by lazy {
+        buildIcon("LabIcons.Insights") {
+            labStroke {
+                moveTo(5.0f, 19.0f)
+                verticalLineTo(13.0f)
+                moveTo(12.0f, 19.0f)
+                verticalLineTo(5.0f)
+                moveTo(19.0f, 19.0f)
+                verticalLineTo(9.0f)
+            }
+        }
+    }
+
+    /** Suggestions: four-point spark glyph for rule drafts. */
+    val Suggestions: ImageVector by lazy {
+        buildIcon("LabIcons.Suggestions") {
+            labStroke {
+                moveTo(12.0f, 3.5f)
+                lineTo(14.2f, 9.8f)
+                lineTo(20.5f, 12.0f)
+                lineTo(14.2f, 14.2f)
+                lineTo(12.0f, 20.5f)
+                lineTo(9.8f, 14.2f)
+                lineTo(3.5f, 12.0f)
+                lineTo(9.8f, 9.8f)
+                close()
+            }
+        }
+    }
+
+    /** Usage: circular gauge ring with radial needle for app usage metrics. */
+    val Usage: ImageVector by lazy {
+        buildIcon("LabIcons.Usage") {
+            labStroke {
+                circle(cx = 12.0f, cy = 12.0f, radius = 8.0f)
+                moveTo(12.0f, 12.0f)
+                lineTo(16.5f, 8.5f)
+            }
+        }
+    }
+
+    /** History: counterclockwise clock glyph for session logs. */
+    val History: ImageVector by lazy {
+        buildIcon("LabIcons.History") {
+            labStroke {
+                moveTo(5.0f, 12.0f)
+                arcTo(7.0f, 7.0f, 0f, isMoreThanHalf = true, isPositiveArc = false, 7.5f, 6.8f)
+                moveTo(4.0f, 6.0f)
+                verticalLineTo(9.5f)
+                horizontalLineTo(7.5f)
+                moveTo(12.0f, 8.5f)
+                verticalLineTo(12.5f)
+                lineTo(14.5f, 14.5f)
+            }
+        }
+    }
+
+    /** Folder: clean file explorer folder silhouette. */
+    val Folder: ImageVector by lazy {
+        buildIcon("LabIcons.Folder") {
+            labStroke {
+                moveTo(3.5f, 6.5f)
+                horizontalLineTo(10.0f)
+                lineTo(12.0f, 8.5f)
+                horizontalLineTo(20.5f)
+                verticalLineTo(18.0f)
+                horizontalLineTo(3.5f)
+                close()
+            }
+        }
+    }
+
+    /** Archive: sealed package box for archive tools. */
+    val Archive: ImageVector by lazy {
+        buildIcon("LabIcons.Archive") {
+            labStroke {
+                moveTo(4.0f, 5.5f)
+                horizontalLineTo(20.0f)
+                verticalLineTo(9.5f)
+                horizontalLineTo(4.0f)
+                close()
+                moveTo(5.5f, 9.5f)
+                verticalLineTo(18.5f)
+                horizontalLineTo(18.5f)
+                verticalLineTo(9.5f)
+                moveTo(9.5f, 13.5f)
+                horizontalLineTo(14.5f)
+            }
+        }
+    }
+
+    /** Devices: dual paired handset/peripheral silhouette. */
+    val Devices: ImageVector by lazy {
+        buildIcon("LabIcons.Devices") {
+            labStroke {
+                moveTo(4.5f, 5.0f)
+                horizontalLineTo(13.5f)
+                verticalLineTo(19.0f)
+                horizontalLineTo(4.5f)
+                close()
+                moveTo(15.5f, 8.0f)
+                horizontalLineTo(19.5f)
+                verticalLineTo(17.5f)
+                horizontalLineTo(15.5f)
+                close()
+            }
+        }
+    }
+
+    /** Monitor: clean pulse waveform for live diagnostics. */
+    val Monitor: ImageVector by lazy {
+        buildIcon("LabIcons.Monitor") {
+            labStroke {
+                moveTo(3.0f, 12.5f)
+                horizontalLineTo(6.5f)
+                lineTo(9.5f, 6.0f)
+                lineTo(14.0f, 18.0f)
+                lineTo(17.0f, 11.0f)
+                lineTo(18.5f, 12.5f)
+                horizontalLineTo(21.0f)
+            }
+        }
+    }
+
+    /** Network: globe arcs for network diagnostics. */
+    val Network: ImageVector by lazy {
+        buildIcon("LabIcons.Network") {
+            labStroke {
+                circle(cx = 12.0f, cy = 12.0f, radius = 8.0f)
+                moveTo(4.5f, 12.0f)
+                horizontalLineTo(19.5f)
+                moveTo(12.0f, 4.0f)
+                curveTo(14.8f, 7.2f, 14.8f, 16.8f, 12.0f, 20.0f)
+                moveTo(12.0f, 4.0f)
+                curveTo(9.2f, 7.2f, 9.2f, 16.8f, 12.0f, 20.0f)
+            }
+        }
+    }
+
+    /** Tune: slider controls glyph for module settings tabs. */
+    val Tune: ImageVector by lazy {
+        buildIcon("LabIcons.Tune") {
+            labStroke {
+                moveTo(4.0f, 8.0f)
+                horizontalLineTo(20.0f)
+                moveTo(4.0f, 16.0f)
+                horizontalLineTo(20.0f)
+                circle(cx = 9.0f, cy = 8.0f, radius = 2.0f)
+                circle(cx = 15.0f, cy = 16.0f, radius = 2.0f)
+            }
+        }
+    }
+
     /** Maps a stable DroidLab module identifier to its geometric glyph. */
     fun moduleIcon(moduleId: String): ImageVector =
         when (moduleId.trim().lowercase(Locale.ROOT)) {

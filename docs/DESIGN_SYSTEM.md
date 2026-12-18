@@ -180,7 +180,7 @@ All ratios below are computed via WCAG 2.1 relative luminance (`>= 4.50:1` requi
 
 - `core/designsystem/LabIcons.kt` defines pure-Kotlin `24.dp` `ImageVector` glyphs inside `object LabIcons` using `androidx.compose.ui.graphics.*` only (zero `material-icons-extended`):
   - Module glyphs: `NotiFlow`, `FocusOS`, `ArchLink`, `AudioScope`, `FileLab`, `SystemLab`, plus `fun moduleIcon(moduleId: String): ImageVector`.
-  - UI glyphs: `Palette`, `Effects`, `QuickAction`, `ChevronRight`, `Shield`, `CheckCircle`, `Warning`, `Pause`, `Play`, `Link`.
+  - Section & UI glyphs: `Palette`, `Effects`, `QuickAction`, `ChevronRight`, `Shield`, `CheckCircle`, `Warning`, `Pause`, `Play`, `Link`, `Inbox`, `Rules`, `Insights`, `Suggestions`, `Usage`, `History`, `Folder`, `Archive`, `Devices`, `Monitor`, `Network`, `Tune`.
 - `core/navigation/LabShell.kt` keeps `material-icons-core` (`Icons.Default.Home`, `Icons.Default.PlayArrow`, `Icons.Default.Settings`, `Icons.AutoMirrored.Filled.ArrowBack`) and `Components.kt` keeps `Icons.Default.ArrowDropDown`.
 - Top bar and About card use `R.drawable.lab_mark` via `LabBrandMark`.
 
@@ -195,6 +195,7 @@ All ratios below are computed via WCAG 2.1 relative luminance (`>= 4.50:1` requi
 - `LabSegmentedSelector(selected, options, label, onSelect, modifier, icon)`: `FlowRow` of `FilterChip`-style pills (`heightIn(min = 48.dp)`, `Role.RadioButton`, `selected` semantics, wraps cleanly up to 2.0x font scale on `320.dp` width).
 - `LabInfoBanner(text, icon, tone, modifier, actionLabel, onAction)`: Grounded informational card replacing loose floating paragraphs.
 - `LabBrandMark(modifier, size = 24.dp)` & `labContentSizeModifier()`.
+- `LabModuleTabBar` (`core/designsystem/ModuleTabBar.kt`, `LabModuleTab<T>`, `ModuleTabPolicy`, `ComponentPolicy.scrollableModuleTabs`): Persistent icon-and-label tab strip for module primary section navigation (`Role.Tab`, `selectableGroup()`, `heightIn(min = 48.dp)`, keyboard focus/hover/press states, non-color indicators combining `3.dp` bottom accent pill + `1.5.dp` accent border + `SemiBold` text weight + module accent container `moduleBadgeContainer`). Adapts via `ComponentPolicy.scrollableModuleTabs` (`horizontalScroll` with selected-tab auto-centering when `tabCount > 4`, `tabCount == 4 && (widthDp < 540 || fontScale >= 1.35)`, or `tabCount <= 3 && (widthDp < 360 || fontScale >= 1.45)`, expanding proportionally otherwise). Uses `labAnimatedColor` only when `tokens.enableMotion == true` with zero blur or continuous animations.
 - **NotiFlow adaptive intelligence adoption (`v0.8.1-alpha`):** Without redesigning NotiFlow's core five-tab structure, NotiFlow details (`Inbox.kt`), Smart Suggestions (`Insights.kt`), Rules (`RulesScreen.kt`, `AdvancedRuleEditor.kt`), and Intelligence settings (`NotiIntelligenceSection.kt`) adopt `LabCard`, `LabStatusBadge`, `LabSegmentedSelector`, `LabCompactAction`, `LabSecondaryButton`, `LabSectionHeader`, `LabInfoBanner`, `LabModalSheet`, `LabDialog`, and `FlowRowActions` with `>= 48.dp` touch targets, `notiflow_intelligence.xml` string resources, and zero idle animations.
 
 ---
@@ -217,7 +218,20 @@ All ratios below are computed via WCAG 2.1 relative luminance (`>= 4.50:1` requi
 
 ### 7.1 `LabShell` Header Consolidation
 - Top-level tabs (`module == null`): `TopAppBar` shows `LabBrandMark` + tab title (`Dashboard` on Home, `Automation`, `Settings`) + compact active `Profile` badge in `actions`. `Dashboard`, `Automation`, and `Settings` pass `showHeader = false` to `Page()`, eliminating duplicate `"DroidLab"` + `"Dashboard"`/`"Settings"` headers.
-- Module routes (`module != null`): `TopAppBar` displays `ArrowBack` (`48.dp` target), `"DroidLab"`, and subtle `LabIcons.moduleIcon(module.id)` tinted with `moduleAccent` so module screens retain their internal headers without repeating the module title twice.
+- Module routes (`module != null`): `TopAppBar` displays `ArrowBack` (`48.dp` target), `stringResource(module.name)`, and `LabIcons.moduleIcon(module.id)` tinted with `moduleAccent` so module screens remove redundant inner module-title headings while preserving global `BackHandler` navigation.
+
+### 7.1.1 Module Navigation Rules (`v0.8.2-alpha`)
+
+Use `LabModuleTabBar` strictly for primary module section navigation; keep `ChoiceMenu` and setting/value `DropdownMenu` controls for discrete field values (profiles, categories, sensors, retention windows, rule actions). Preserve selected section via `rememberSaveable` and per-tab scroll state via `rememberSaveableStateHolder`, keeping service ownership / `DisposableEffect` / `LaunchedEffect` above tab branches so section switching never restarts or drops active connections.
+
+| Module | Persistent Sections (`LabModuleTabBar`) | Notes |
+| --- | --- | --- |
+| NotiFlow | `Inbox`, `Rules`, `Insights`, `Smart Suggestions` | `Settings` + permission quick action sit cleanly in the top status strip |
+| FocusOS | `Focus`, `Usage`, `Profiles`, `History` | Value dropdowns (`Profile`, `Presets`, limits, date window) retained |
+| FileLab | `Explorer`, `Archives`, `APK Lens`, `Integrity` | Tabs disabled while `task.busy`; `Back to Explorer` preserved for Explorer-launched views |
+| SystemLab | `Device`, `Monitor`, `Network`, `Security & Diagnostics` | Adapted from `ScrollableTabRow`; `Monitor` composes strictly while selected so `/proc` sampling stops off-tab |
+| AudioScope | `Devices`, `Controls` | Organized around real connection and bud controls; RFCOMM session bound to root `AudioScopeScreen` |
+| ArchLink | `Devices`, `Settings` | Replaces header `DropdownMenu(settings)` with persistent `Settings` tab; `ArchLinkService.startOnOpen` stays at root |
 
 ### 7.2 `Dashboard` (`feature/home/Dashboard.kt`)
 1. **Profile Quick Switcher (`LabCard`):** Active `Profile` badge + `LabSegmentedSelector` for `Normal`, `Exam`, `Coding`, `Sleep` + concise `ds_profile_local_only` hint.

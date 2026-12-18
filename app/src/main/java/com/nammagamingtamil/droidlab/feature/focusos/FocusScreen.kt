@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -24,6 +25,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.core.designsystem.LabIcons
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTab
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTabBar
+import com.nammagamingtamil.droidlab.core.designsystem.LabThemeTokens
+import com.nammagamingtamil.droidlab.core.designsystem.moduleAccent
+import com.nammagamingtamil.droidlab.core.designsystem.onModuleAccent
 import com.nammagamingtamil.droidlab.core.model.Profile
 import com.nammagamingtamil.droidlab.feature.notiflow.ui.*
 import java.text.DateFormat
@@ -37,6 +44,13 @@ import kotlinx.coroutines.withContext
 private enum class FocusTab(val label: Int) {
     Timer(R.string.fo_focus), Usage(R.string.fo_usage), Profiles(R.string.fo_profiles), History(R.string.fo_history)
 }
+
+private val focusTabs = listOf(
+    LabModuleTab(FocusTab.Timer, LabIcons.FocusOS, R.string.fo_focus),
+    LabModuleTab(FocusTab.Usage, LabIcons.Usage, R.string.fo_usage),
+    LabModuleTab(FocusTab.Profiles, LabIcons.Rules, R.string.fo_profiles),
+    LabModuleTab(FocusTab.History, LabIcons.History, R.string.fo_history),
+)
 
 @Composable
 fun FocusSummary(store: FocusStore) {
@@ -64,26 +78,36 @@ fun FocusScreen(store: FocusStore, base: Profile) {
             catch (_: Exception) { messages.showSnackbar(error) }
         }
     }
+    val tokens = LabThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val holder = rememberSaveableStateHolder()
     BackHandler(tab != FocusTab.Timer) { tab = FocusTab.Timer }
     MaterialTheme(colorScheme = colors.copy(
-        primary = if (colors.background.red < .5f) Color(0xFFB59BFF) else Color(0xFF6236A5),
-        onPrimary = if (colors.background.red < .5f) Color(0xFF241440) else Color.White,
+        primary = moduleAccent(focusos, tokens.isDark),
+        onPrimary = onModuleAccent(focusos, tokens.isDark),
     )) {
         Scaffold(snackbarHost = { SnackbarHost(messages) }, contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
-            Column(Modifier.padding(padding).padding(horizontal = 16.dp).fillMaxSize()) {
-                Heading(R.string.focusos)
-                Menu(stringResource(tab.label), FocusTab.entries, { stringResource(it.label) }) { tab = it }
-                if (configs.failed || history.failed || current.failed) Text(error)
-                else if (configs.value == null || history.value == null) CircularProgressIndicator()
-                else when (tab) {
-                    FocusTab.Timer -> TimerView(store, current.value, base, configs.value.orEmpty(), history.value.orEmpty(), run)
-                    FocusTab.Usage -> UsageView(store, (current.value?.effectiveProfile(base) ?: base).let {
-                        configs.value.orEmpty()[it] ?: FocusConfig()
-                    }, run)
-                    FocusTab.Profiles -> ProfileView(store, base, configs.value.orEmpty(), run)
-                    FocusTab.History -> HistoryView(store, history.value.orEmpty(),
-                        focusGoalForView(current.value, base, base, configs.value.orEmpty()), run)
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                LabModuleTabBar(
+                    module = focusos,
+                    tabs = focusTabs,
+                    selected = tab,
+                    onSelect = { tab = it },
+                )
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp)) {
+                    if (configs.failed || history.failed || current.failed) Text(error)
+                    else if (configs.value == null || history.value == null) CircularProgressIndicator()
+                    else holder.SaveableStateProvider(tab.name) {
+                        when (tab) {
+                            FocusTab.Timer -> TimerView(store, current.value, base, configs.value.orEmpty(), history.value.orEmpty(), run)
+                            FocusTab.Usage -> UsageView(store, (current.value?.effectiveProfile(base) ?: base).let {
+                                configs.value.orEmpty()[it] ?: FocusConfig()
+                            }, run)
+                            FocusTab.Profiles -> ProfileView(store, base, configs.value.orEmpty(), run)
+                            FocusTab.History -> HistoryView(store, history.value.orEmpty(),
+                                focusGoalForView(current.value, base, base, configs.value.orEmpty()), run)
+                        }
+                    }
                 }
             }
         }

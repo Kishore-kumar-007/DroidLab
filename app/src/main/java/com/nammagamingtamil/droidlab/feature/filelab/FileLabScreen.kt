@@ -18,10 +18,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -31,26 +31,55 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.core.designsystem.LabIcons
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTab
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTabBar
+import com.nammagamingtamil.droidlab.core.designsystem.LabThemeTokens
+import com.nammagamingtamil.droidlab.core.designsystem.moduleAccent
+import com.nammagamingtamil.droidlab.core.designsystem.onModuleAccent
 
 private enum class Section(@StringRes val label: Int) {
     Explorer(R.string.fl_explorer), Archives(R.string.fl_archives), Apk(R.string.fl_apk), Integrity(R.string.fl_integrity)
 }
 
+private val fileTabs = listOf(
+    LabModuleTab(Section.Explorer, LabIcons.Folder, R.string.fl_explorer),
+    LabModuleTab(Section.Archives, LabIcons.Archive, R.string.fl_archives),
+    LabModuleTab(Section.Apk, LabIcons.FileLab, R.string.fl_apk),
+    LabModuleTab(Section.Integrity, LabIcons.Shield, R.string.fl_integrity),
+)
+
 @Composable
 internal fun FileLabScreen(model: FileLabModel) {
-    var section by rememberSaveable { mutableStateOf<Section?>(null) }
+    var section by rememberSaveable { mutableStateOf(Section.Explorer) }
     val task by model.task.collectAsStateWithLifecycle()
     var fromExplorer by rememberSaveable { mutableStateOf(false) }
+    val holder = rememberSaveableStateHolder()
     DisposableEffect(model) { onDispose { model.archives.large = false } }
     val back: () -> Unit = {
-        section = if (fromExplorer) Section.Explorer else null
+        section = Section.Explorer
         fromExplorer = false
     }
-    BackHandler(section != null) { if (task.busy) model.cancel() else back() }
+    BackHandler(section != Section.Explorer || fromExplorer) { if (task.busy) model.cancel() else back() }
+    val tokens = LabThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val accent = if (colors.surface.luminance() < 0.4f) Color(filelab.accent) else Color(0xFF98400D)
-    MaterialTheme(colorScheme = colors.copy(primary = accent, onPrimary = if (accent == Color(filelab.accent)) Color(0xFF2C1608) else Color.White)) {
+    MaterialTheme(colorScheme = colors.copy(
+        primary = moduleAccent(filelab, tokens.isDark),
+        onPrimary = onModuleAccent(filelab, tokens.isDark),
+    )) {
         Column(Modifier.fillMaxSize()) {
+            LabModuleTabBar(
+                module = filelab,
+                tabs = remember(task.busy) { fileTabs.map { it.copy(enabled = !task.busy) } },
+                selected = section,
+                onSelect = { target ->
+                    if (!task.busy) {
+                        model.clearMessage()
+                        fromExplorer = false
+                        section = target
+                    }
+                },
+            )
             if (task.busy) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -69,20 +98,19 @@ internal fun FileLabScreen(model: FileLabModel) {
                         style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            when (section) {
-                Section.Explorer -> ExplorerScreen(model, task.busy, back,
-                    viewArchive = { fromExplorer = true; section = Section.Archives },
-                    viewApk = { fromExplorer = true; section = Section.Apk })
-                Section.Archives -> ArchiveScreen(model, task.busy, back, fromExplorer)
-                Section.Apk -> ApkScreen(model, task.busy, back, fromExplorer)
-                Section.Integrity -> IntegrityScreen(model, task.busy, back)
-                null -> FilePage(R.string.filelab, null, task.busy) {
-                    item { Text(stringResource(R.string.filelab_desc)) }
-                    items(Section.entries.size) { index ->
-                        val target = Section.entries[index]
-                        Button({ model.clearMessage(); section = target }, enabled = !task.busy, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(target.label))
-                        }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                holder.SaveableStateProvider(section.name) {
+                    when (section) {
+                        Section.Explorer -> ExplorerScreen(
+                            model = model,
+                            busy = task.busy,
+                            back = null,
+                            viewArchive = { fromExplorer = true; section = Section.Archives },
+                            viewApk = { fromExplorer = true; section = Section.Apk },
+                        )
+                        Section.Archives -> ArchiveScreen(model, task.busy, if (fromExplorer) back else null, fromExplorer)
+                        Section.Apk -> ApkScreen(model, task.busy, if (fromExplorer) back else null, fromExplorer)
+                        Section.Integrity -> IntegrityScreen(model, task.busy, null)
                     }
                 }
             }

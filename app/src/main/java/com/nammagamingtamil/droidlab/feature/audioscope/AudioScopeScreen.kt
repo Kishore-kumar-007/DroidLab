@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -17,10 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -31,8 +32,22 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.nammagamingtamil.droidlab.R
+import com.nammagamingtamil.droidlab.core.designsystem.LabIcons
+import com.nammagamingtamil.droidlab.core.designsystem.LabInfoBanner
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTab
+import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTabBar
+import com.nammagamingtamil.droidlab.core.designsystem.LabThemeTokens
+import com.nammagamingtamil.droidlab.core.designsystem.moduleAccent
+import com.nammagamingtamil.droidlab.core.designsystem.onModuleAccent
 import java.util.Date
 import kotlinx.coroutines.delay
+
+private enum class AudioTab { Devices, Controls }
+
+private val audioTabs = listOf(
+    LabModuleTab(AudioTab.Devices, LabIcons.Devices, R.string.as_tab_devices),
+    LabModuleTab(AudioTab.Controls, LabIcons.Tune, R.string.as_tab_controls),
+)
 
 @Composable
 internal fun AudioScopeScreen(model: AudioScopeModel) {
@@ -58,64 +73,95 @@ internal fun AudioScopeScreen(model: AudioScopeModel) {
             model.stop()
         }
     }
+    var tab by rememberSaveable { mutableStateOf(AudioTab.Devices) }
+    val holder = rememberSaveableStateHolder()
+    val tokens = LabThemeTokens.current
     val scheme = MaterialTheme.colorScheme
-    val dark = scheme.surface.luminance() < .4f
-    MaterialTheme(colorScheme = scheme.copy(primary = if (dark) Color(audioscope.accent) else Color(0xFF705400),
-        onPrimary = if (dark) Color(0xFF302300) else Color.White)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.audioscope), style = MaterialTheme.typography.headlineMedium)
-            if (state.permissionNeeded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Text(stringResource(R.string.as_permission))
-                Button({ permission.launch(Manifest.permission.BLUETOOTH_CONNECT) }) {
-                    Text(stringResource(R.string.as_allow))
-                }
-                if (denied) SettingsLink(R.string.as_app_settings, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null)))
-            } else {
-                if (!state.bluetoothEnabled) {
-                    Text(stringResource(R.string.as_bluetooth_off))
-                    SettingsLink(R.string.as_bluetooth_settings, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                }
-                val selected = state.selected
-                if (selected != null) {
-                    Text(selected.name, style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(statusText(state.status)))
-                    AudioBatteryCard(state.battery, state.status == AudioLink.Ready, model::refresh)
-                    if (state.status == AudioLink.Ready) {
-                        OutlinedButton(model::refresh, enabled = state.busy == null) { Text(stringResource(R.string.as_refresh)) }
-                        AudioSettings(state, model::set)
-                    }
-                    if (state.status in setOf(AudioLink.Connecting, AudioLink.Syncing, AudioLink.Ready, AudioLink.Reconnecting))
-                        TextButton(model::disconnect) { Text(stringResource(R.string.as_disconnect)) }
-                }
-                state.error?.takeUnless { it == AudioError.BluetoothOff }?.let {
-                    Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error)
-                }
-                Text(stringResource(R.string.as_devices), style = MaterialTheme.typography.titleLarge)
-                if (state.devices.isEmpty() && state.bluetoothEnabled) {
-                    Text(stringResource(R.string.as_no_devices))
-                    SettingsLink(R.string.as_bluetooth_settings, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                }
-                for (device in state.devices) {
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(device.name, style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(when (device.audioConnected) {
-                                true -> R.string.as_connected_audio
-                                false -> R.string.as_disconnected_audio
-                                null -> R.string.as_unknown_audio
-                            }))
-                            if (device.supportedCandidate) {
-                                if (state.status !in setOf(AudioLink.Ready, AudioLink.Connecting, AudioLink.Syncing, AudioLink.Reconnecting))
-                                    Button({ model.connect(device) }, enabled = state.bluetoothEnabled) {
-                                        Text(stringResource(R.string.as_connect))
+    BackHandler(tab != AudioTab.Devices) { tab = AudioTab.Devices }
+    MaterialTheme(colorScheme = scheme.copy(
+        primary = moduleAccent(audioscope, tokens.isDark),
+        onPrimary = onModuleAccent(audioscope, tokens.isDark),
+    )) {
+        Column(Modifier.fillMaxSize()) {
+            LabModuleTabBar(
+                module = audioscope,
+                tabs = audioTabs,
+                selected = tab,
+                onSelect = { tab = it },
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                holder.SaveableStateProvider(tab.name) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                    if (state.permissionNeeded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Text(stringResource(R.string.as_permission))
+                        Button({ permission.launch(Manifest.permission.BLUETOOTH_CONNECT) }) {
+                            Text(stringResource(R.string.as_allow))
+                        }
+                        if (denied) SettingsLink(R.string.as_app_settings, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)))
+                    } else {
+                        if (!state.bluetoothEnabled) {
+                            Text(stringResource(R.string.as_bluetooth_off))
+                            SettingsLink(R.string.as_bluetooth_settings, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                        }
+                        state.error?.takeUnless { it == AudioError.BluetoothOff }?.let {
+                            Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error)
+                        }
+                        when (tab) {
+                            AudioTab.Devices -> {
+                                Text(stringResource(R.string.as_devices), style = MaterialTheme.typography.titleLarge)
+                                if (state.devices.isEmpty() && state.bluetoothEnabled) {
+                                    Text(stringResource(R.string.as_no_devices))
+                                    SettingsLink(R.string.as_bluetooth_settings, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                                }
+                                for (device in state.devices) {
+                                    OutlinedCard(Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(device.name, style = MaterialTheme.typography.titleMedium)
+                                            Text(stringResource(when (device.audioConnected) {
+                                                true -> R.string.as_connected_audio
+                                                false -> R.string.as_disconnected_audio
+                                                null -> R.string.as_unknown_audio
+                                            }))
+                                            if (device.supportedCandidate) {
+                                                if (state.status !in setOf(AudioLink.Ready, AudioLink.Connecting, AudioLink.Syncing, AudioLink.Reconnecting))
+                                                    Button({ model.connect(device); tab = AudioTab.Controls }, enabled = state.bluetoothEnabled) {
+                                                        Text(stringResource(R.string.as_connect))
+                                                    }
+                                            } else Text(stringResource(R.string.as_generic))
+                                        }
                                     }
-                            } else Text(stringResource(R.string.as_generic))
+                                }
+                                TextButton(model::refreshDevices) { Text(stringResource(R.string.as_refresh_devices)) }
+                            }
+                            AudioTab.Controls -> {
+                                val selected = state.selected
+                                if (selected == null) {
+                                    LabInfoBanner(
+                                        text = stringResource(R.string.as_no_device_selected),
+                                        icon = LabIcons.AudioScope,
+                                        actionLabel = stringResource(R.string.as_tab_devices),
+                                        onAction = { tab = AudioTab.Devices },
+                                    )
+                                } else {
+                                    Text(selected.name, style = MaterialTheme.typography.headlineSmall)
+                                    Text(stringResource(statusText(state.status)))
+                                    AudioBatteryCard(state.battery, state.status == AudioLink.Ready, model::refresh)
+                                    if (state.status == AudioLink.Ready) {
+                                        OutlinedButton(model::refresh, enabled = state.busy == null) { Text(stringResource(R.string.as_refresh)) }
+                                        AudioSettings(state, model::set)
+                                    }
+                                    if (state.status in setOf(AudioLink.Connecting, AudioLink.Syncing, AudioLink.Ready, AudioLink.Reconnecting))
+                                        TextButton(model::disconnect) { Text(stringResource(R.string.as_disconnect)) }
+                                }
+                            }
                         }
                     }
                 }
-                TextButton(model::refreshDevices) { Text(stringResource(R.string.as_refresh_devices)) }
+                }
             }
         }
     }

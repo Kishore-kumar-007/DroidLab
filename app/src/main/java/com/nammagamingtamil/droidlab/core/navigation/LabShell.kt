@@ -134,7 +134,7 @@ internal fun LabShell(
                             }
                         } else {
                             Text(
-                                text = stringResource(R.string.app_name),
+                                text = stringResource(module.name),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

@@ -18,7 +18,7 @@ internal class IntegrityState {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun IntegrityScreen(model: FileLabModel, busy: Boolean, back: () -> Unit) {
+internal fun IntegrityScreen(model: FileLabModel, busy: Boolean, back: (() -> Unit)?) {
     val state = model.integrity
     var expected by rememberSaveable { mutableStateOf("") }
     val reference = expected.trim()
@@ -32,7 +32,7 @@ internal fun IntegrityScreen(model: FileLabModel, busy: Boolean, back: () -> Uni
             result = { state.second = it })
     }
 
-    FilePage(R.string.fl_integrity, { model.clearMessage(); back() }, busy) {
+    FilePage(R.string.fl_integrity, back?.let { { model.clearMessage(); it() } }, busy) {
         item {
             Text(stringResource(R.string.fl_hash_context))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,4 +1,11 @@
 # Changelog
+## 0.8.2-alpha (shared module navigation)
+
+- Add reusable `LabModuleTabBar` and `LabModuleTab<T>` (`core/designsystem/ModuleTabBar.kt`) paired with 12 `LabIcons` section glyphs, `ComponentPolicy.scrollableModuleTabs` responsive policy (`320dp`, landscape, `2.0x` font scaling), `>= 48.dp` touch targets, `Role.Tab` semantics, keyboard focus/hover/press states, non-color indicators (`3.dp` bottom accent pill + border + `SemiBold` text + module accent container), and `VisualEffects`-aware color transitions.
+- Update `LabShell` module top app bars to show each module's own title (`module.name`), removing redundant inner module headings across NotiFlow, FocusOS, FileLab, AudioScope, and ArchLink while preserving global `BackHandler` behavior.
+- Integrate `LabModuleTabBar` across all six modules with `rememberSaveable` section persistence and `rememberSaveableStateHolder` scroll state: NotiFlow (`Inbox`, `Rules`, `Insights`, `Smart Suggestions`), FocusOS (`Focus`, `Usage`, `Profiles`, `History`), FileLab (`Explorer`, `Archives`, `APK Lens`, `Integrity`), SystemLab (`Device`, `Monitor`, `Network`, `Security & Diagnostics`), AudioScope (`Devices`, `Controls`), and ArchLink (`Devices`, `Settings`).
+- Keep value-selection dropdowns (`Profile`, Focus presets, sensor picker, Inbox/rule menus) and module background-service ownership intact; add `ModuleTabBarTest` and expand `LabIconsTest` to 148 unit tests across 27 suites.
+
 ## 0.8.1-alpha (NotiFlow adaptive intelligence and advanced rules)
 
 - Extend NotiFlow's rule engine with recursive nested `AND`/`OR`/`NOT` condition groups (`ConditionNode` + Gson `ConditionTreeCodec`), word-boundary operator `ContainsWord`, channel name and sanitized sender capture (`Ranking` + notification extras), deterministic `NotificationOrigin` (`Subscription`, `Recommendation`, `SocialOrComment`, `Transactional`, `AlertOrSafety`, `SystemOrOther`, `Unknown`) and `TopicConfig` extraction, match explanations, and full ordered rule-set simulation (`simulateRuleSet`).

@@ -87,4 +87,7 @@
     <string name="as_quality_apply">Apply</string>
     <string name="as_quality_cancel">Cancel</string>
     <string name="as_quality_close">Close</string>
+    <string name="as_tab_devices">Devices</string>
+    <string name="as_tab_controls">Controls</string>
+    <string name="as_no_device_selected">No earbuds selected yet. Open Devices to choose paired earbuds.</string>
 </resources>

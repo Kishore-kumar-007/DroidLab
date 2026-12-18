@@ -96,6 +96,12 @@ internal object ComponentPolicy {
 
     fun prefersSegmentedControls(optionCount: Int): Boolean =
         optionCount in 1..4
+
+    fun scrollableModuleTabs(widthDp: Float, fontScale: Float, tabCount: Int): Boolean = when {
+        tabCount > 4 -> true
+        tabCount == 4 -> widthDp < 540f || fontScale >= 1.35f
+        else -> widthDp < 360f || fontScale >= 1.45f
+    }
 }
 
 /** Semantic status and emphasis tones used across badges, banners, and compact actions. */
@@ -186,7 +192,7 @@ private fun resolveToneColors(
 }
 
 @Composable
-private fun labAnimatedColor(target: Color, tokens: LabTokens = LabThemeTokens.current): Color =
+internal fun labAnimatedColor(target: Color, tokens: LabTokens = LabThemeTokens.current): Color =
     if (tokens.enableMotion) {
         animateColorAsState(targetValue = target, animationSpec = tween(180), label = "labColor").value
     } else {

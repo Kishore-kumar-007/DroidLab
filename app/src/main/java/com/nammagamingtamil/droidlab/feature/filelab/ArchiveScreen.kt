@@ -40,7 +40,7 @@ internal class ArchiveState {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ArchiveScreen(model: FileLabModel, busy: Boolean, back: () -> Unit, fromExplorer: Boolean = false) {
+internal fun ArchiveScreen(model: FileLabModel, busy: Boolean, back: (() -> Unit)?, fromExplorer: Boolean = false) {
     val state = model.archives
     val docs = model.documents
     val context = LocalContext.current
@@ -85,7 +85,7 @@ internal fun ArchiveScreen(model: FileLabModel, busy: Boolean, back: () -> Unit,
     BackHandler(state.directory.isNotEmpty() && archive != null) {
         if (busy) model.cancel() else state.directory = state.directory.substringBeforeLast('/', "")
     }
-    FilePage(R.string.fl_archives, { model.clearMessage(); back() }, busy,
+    FilePage(R.string.fl_archives, back?.let { { model.clearMessage(); it() } }, busy,
         if (fromExplorer) R.string.fl_return_explorer else R.string.fl_filelab_home) {
         item {
             if (archive == null) Text(stringResource(R.string.fl_archive_intro))

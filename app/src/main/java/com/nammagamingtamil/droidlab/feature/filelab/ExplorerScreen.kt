@@ -38,7 +38,7 @@ private enum class Transfer { Copy, Move, Zip }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExplorerScreen(
-    model: FileLabModel, busy: Boolean, back: () -> Unit, viewArchive: () -> Unit, viewApk: () -> Unit,
+    model: FileLabModel, busy: Boolean, back: (() -> Unit)?, viewArchive: () -> Unit, viewApk: () -> Unit,
 ) {
     val state = model.explorer
     val docs = model.documents
@@ -139,12 +139,12 @@ internal fun ExplorerScreen(
     fun up() {
         if (state.detail != null) state.detail = null
         else if (current != null) show(state.trail.dropLast(1))
-        else { model.clearMessage(); back() }
+        else { model.clearMessage(); back?.invoke() }
     }
     BackHandler(current != null || state.detail != null) { if (busy) model.cancel() else up() }
     LaunchedEffect(Unit) { if (current == null) loadLocations() }
 
-    FilePage(R.string.fl_explorer, { model.clearMessage(); back() }, busy) {
+    FilePage(R.string.fl_explorer, back?.let { { model.clearMessage(); it() } }, busy) {
         if (current == null) {
             item {
                 Text(stringResource(R.string.fl_locations))

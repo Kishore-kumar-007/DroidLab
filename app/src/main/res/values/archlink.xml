@@ -67,4 +67,5 @@
     <string name="al_mute">Mute desktop</string>
     <string name="al_unmute">Unmute desktop</string>
     <string name="al_selected_files">Selected files: %1$d</string>
+    <string name="al_tab_devices">Devices</string>
 </resources>

@@ -29,7 +29,7 @@ internal class ApkState {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ApkScreen(model: FileLabModel, busy: Boolean, back: () -> Unit, fromExplorer: Boolean = false) {
+internal fun ApkScreen(model: FileLabModel, busy: Boolean, back: (() -> Unit)?, fromExplorer: Boolean = false) {
     val state = model.apkState
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -63,7 +63,7 @@ internal fun ApkScreen(model: FileLabModel, busy: Boolean, back: () -> Unit, fro
 
     BackHandler(info != null && !fromExplorer) { if (busy) model.cancel() else state.inspected = null }
     LaunchedEffect(info) { if (info == null && state.listed == null && !busy) load() }
-    FilePage(R.string.fl_apk, { model.clearMessage(); back() }, busy, if (fromExplorer) R.string.fl_return_explorer else R.string.fl_filelab_home) {
+    FilePage(R.string.fl_apk, back?.let { { model.clearMessage(); it() } }, busy, if (fromExplorer) R.string.fl_return_explorer else R.string.fl_filelab_home) {
         item {
             if (state.outputs.isNotEmpty()) {
                 Text(stringResource(R.string.fl_exports, state.outputs.size))

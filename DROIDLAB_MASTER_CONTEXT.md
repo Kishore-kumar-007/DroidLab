@@ -1,4 +1,7 @@
 # DroidLab — master context
+
+**Accepted FileLab 2.0** — v0.8.6-alpha (20), feature/filelab-2 from c63658b. Owner accepted the browser reset. Source integration only. No APK release.
+
 ## Vision
 Local-first, rootless-first Android control center. No mandatory account, advertising, analytics or cloud. One coherent dashboard with optional features and explicit permissions.
 ## Baseline

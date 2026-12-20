@@ -1,0 +1,31 @@
+<resources>
+    <string name="fl2_type">Type</string>
+    <string name="fl2_view">View and sort</string>
+    <string name="fl2_folders">Folders first</string>
+    <string name="fl2_hidden">Show hidden files</string>
+    <string name="fl2_compact">Compact</string>
+    <string name="fl2_comfortable">Comfortable</string>
+    <string name="fl2_grid">Grid</string>
+    <string name="fl2_economy">Small previews</string>
+    <string name="fl2_detail">Detailed previews</string>
+    <string name="fl2_all">Select visible</string>
+    <string name="fl2_newfile">New empty file</string>
+    <string name="fl2_copy">Copy</string>
+    <string name="fl2_cut">Cut</string>
+    <string name="fl2_moving">%2$s · Move (%1$d)</string>
+    <string name="fl2_copying">%2$s · Copy (%1$d)</string>
+    <string name="fl2_favorite">Bookmark</string>
+    <string name="fl2_more">Actions for %1$s</string>
+    <string name="fl2_openwith">Open with…</string>
+    <string name="fl2_batch">Some items may already be complete. Check both folders before retrying.</string>
+    <string name="fl2_properties">Properties</string>
+    <string name="fl2_collision">Copies keep both names. Moves stop on conflicts.</string>
+    <string name="fl2_missing">Folder unavailable</string>
+    <string name="fl2_zip">ZIP compression</string>
+    <string name="fl2_quick">Fast</string>
+    <string name="fl2_balanced">Balanced</string>
+    <string name="fl2_small">Smallest</string>
+    <string name="fl2_thumb">Previews</string>
+    <string name="fl2_layout">Layout</string>
+    <string name="fl2_sort">Sort</string>
+</resources>

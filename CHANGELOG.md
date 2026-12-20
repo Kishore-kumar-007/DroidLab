@@ -1,4 +1,18 @@
 # Changelog
+## 0.8.6-alpha (FileLab browser reset, owner accepted, source only)
+
+- Replace the module header and tab strip with one contextual toolbar, a path and a full-height browser. File icons select and long-press opens actions. Folder preferences and storage grants remain in use.
+- Browse archives like directories. Extract from the footer, use the overflow for quick destinations and testing, and manage temporary archive limits in settings.
+- Switch APK Lens from a continuous report to a short overview, separate metadata lists and on-demand installed APK hashes. Access integrity tools from properties or the browser menu.
+- No new archive formats, permissions or dependencies. Owner visual review pending.
+
+## 0.8.5-alpha (FileLab 2.0 candidate, unpublished)
+
+- Browse granted folders with pinned breadcrumbs, selectable density, grid, bookmarks, session recents and cancellable current-folder filtering.
+- Select by icon or long press. Use the clipboard, choose a destination, inspect file details, preview text or calculate SHA-256. Cross-provider moves verify ordinary files before source deletion.
+- Open archives and APK Lens directly. Choose ZIP compression in View and sort. Share the inspected external APK through Android.
+- No new permissions or dependencies. Existing archive limits apply. No 7z, encrypted archives, RAR creation or cross-provider folder moves. See [FileLab](docs/FILELAB.md).
+
 ## 0.8.4-alpha (FocusOS 2.0 overhaul)
 
 - **FocusOS visual & timer redesign:** Introduce `FocusDial` (`Canvas` circular arc progress with tabular countdown/count-up digits, distinct Focus / Short Break / Long Break / Flow visuals across all 4 Design System 2.0 themes, Pomodoro round indicators, swipe gestures with haptic toggle paired with `>= 48.dp` accessible button controls, optional Immersive focus dialog, portrait/landscape responsive layout, and `VisualEffects`/animator-scale compliance).

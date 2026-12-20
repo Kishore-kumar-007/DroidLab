@@ -228,7 +228,7 @@ Use `LabModuleTabBar` strictly for primary module section navigation; keep `Choi
 | --- | --- | --- |
 | NotiFlow | `Inbox`, `Rules`, `Insights`, `Smart Suggestions` | `Settings` + permission quick action sit cleanly in the top status strip |
 | FocusOS | `Focus`, `Usage`, `Profiles`, `History` | Value dropdowns (`Profile`, `Presets`, limits, date window) retained |
-| FileLab | `Explorer`, `Archives`, `APK Lens`, `Integrity` | Tabs disabled while `task.busy`; `Back to Explorer` preserved for Explorer-launched views |
+| FileLab | Dedicated directory toolbar and breadcrumbs | As of 0.8.6 the browser owns its top bar, selection actions and nested destinations. It shares theme colors and has no module tabs. |
 | SystemLab | `Device`, `Monitor`, `Network`, `Security & Diagnostics` | Adapted from `ScrollableTabRow`; `Monitor` composes strictly while selected so `/proc` sampling stops off-tab |
 | AudioScope | `Devices`, `Controls` | Organized around real connection and bud controls; RFCOMM session bound to root `AudioScopeScreen` |
 | ArchLink | `Devices`, `Settings` | Replaces header `DropdownMenu(settings)` with persistent `Settings` tab; `ArchLinkService.startOnOpen` stays at root |

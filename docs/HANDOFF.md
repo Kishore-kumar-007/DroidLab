@@ -1,5 +1,8 @@
 # DroidLab Agent Handoff
 
+**Accepted FileLab 2.0** — v0.8.6-alpha (20), feature/filelab-2 from c63658b. Owner accepted the browser reset. Source integration only. No APK release.
+
+
 Concise coordination state for **Antigravity** (primary refinement agent), **Codex** (architectural/security escalation), and **OpenCode**. Read `AGENTS.md`, `DROIDLAB_MASTER_CONTEXT.md`, [ANTIGRAVITY_HANDOFF.md](ANTIGRAVITY_HANDOFF.md), [FINAL_QA_REPORT.md](FINAL_QA_REPORT.md), and recent entries in [PROGRESS.md](PROGRESS.md) before making changes.
 
 ## 1. Current Integrated Checkpoint

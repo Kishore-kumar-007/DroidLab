@@ -26,7 +26,7 @@ internal fun readBoundedApkLibraries(file: File, progress: (Long) -> Unit): Map<
     }
 } catch (_: IOException) { null } catch (_: SecurityException) { null }
 
-internal data class AppRow(val packageName: String, val label: String)
+internal data class AppRow(val packageName: String, val label: String, val version: String? = null)
 internal data class ApkFile(val name: String, val size: Long?, val sha256: String?, val libraries: Map<String, List<String>>?)
 internal data class ApkPermission(val name: String, val granted: Boolean?)
 internal data class ApkComponent(val kind: Int, val name: String)
@@ -44,6 +44,7 @@ internal data class ApkInfo(
     val signers: List<ApkSigner>?,
     val components: List<ApkComponent>,
     val splitNames: List<String>?,
+    val original: Uri? = null,
 )
 
 @Suppress("DEPRECATION")
@@ -61,7 +62,7 @@ internal class ApkLens(context: Context, private val documents: Documents) {
             progress(0)
             try {
                 val info = packages.getApplicationInfo(id, 0)
-                AppRow(id, info.loadLabel(packages).toString())
+                AppRow(id, info.loadLabel(packages).toString(), packages.getPackageInfo(id,0).versionName)
             } catch (_: PackageManager.NameNotFoundException) { null }
         }
     }
@@ -82,7 +83,7 @@ internal class ApkLens(context: Context, private val documents: Documents) {
             sourceDir = file.absolutePath
             publicSourceDir = file.absolutePath
         }
-        metadata(pkg, installed = false, null, listOf(file), progress)
+        metadata(pkg, installed = false, null, listOf(file), progress).copy(original = uri)
     }
 
     private fun installedFiles(pkg: PackageInfo): Pair<List<String>, List<File>> {
@@ -93,6 +94,17 @@ internal class ApkLens(context: Context, private val documents: Documents) {
             File(path).nameWithoutExtension.takeIf(::validName)?.let { "${index + 1}_$it" } ?: "part_${index + 1}"
         }
         return (listOf("base") + names) to (listOf(File(info.sourceDir ?: throw IOException())) + paths.map { File(it) })
+    }
+
+    fun checksum(info: ApkInfo, index: Int, progress: (Long) -> Unit): String {
+        val pkg = packages.getPackageInfo(info.app.packageName, 0)
+        val (splits,files) = installedFiles(pkg)
+        if (!info.installed || pkg.longVersionCode != info.versionCode || splits.drop(1) != info.splitNames)
+            throw IOException()
+        val file = files.getOrNull(index) ?: throw IOException()
+        val expected = info.files.getOrNull(index) ?: throw IOException()
+        if ((index > 0 && file.name != expected.name) || file.length() != expected.size) throw IOException()
+        return hash(file.inputStream(),progress)
     }
 
     fun export(id: String, destination: Doc, baseOnly: Boolean, progress: (Long) -> Unit): Doc {
@@ -116,7 +128,7 @@ internal class ApkLens(context: Context, private val documents: Documents) {
             progress(0)
             val name = if (i == 0) "base.apk" else file.name
             val size = if (file.isFile && file.canRead()) file.length() else null
-            val digest = try { hash(file.inputStream(), progress) } catch (_: IOException) { null } catch (_: SecurityException) { null }
+            val digest = if (installed) null else try { hash(file.inputStream(), progress) } catch (_: IOException) { null } catch (_: SecurityException) { null }
             val libraries = readBoundedApkLibraries(file, progress)
             ApkFile(name, size, digest, libraries)
         }

@@ -46,7 +46,8 @@ internal fun readEntry(zip: ZipFile, entry: ZipEntry, output: OutputStream, rema
     return count
 }
 
-internal fun writeZip(output: OutputStream, sources: List<ZipSource>, progress: (Long) -> Unit) {
+internal fun writeZip(output: OutputStream, sources: List<ZipSource>, progress: (Long) -> Unit, level: Int) {
+    require(level in 0..9)
     if (sources.size > ZIP_ENTRY_LIMIT) throw LimitExceeded()
     val seen = hashSetOf<List<String>>()
     var size = 0L
@@ -62,6 +63,7 @@ internal fun writeZip(output: OutputStream, sources: List<ZipSource>, progress: 
         override fun close() = output.flush()
     }
     ZipOutputStream(capped.buffered()).use { zip ->
+        zip.setLevel(level)
         for (source in sources) {
             progress(0)
             if (!seen.add(archivePath(source.name).map(::nameKey))) throw InvalidArchive()
@@ -84,3 +86,6 @@ internal fun backupNames(splits: List<String>): List<String> {
     if (names.any { !validName(it) } || names.distinctBy(::nameKey).size != names.size) throw InvalidName()
     return names
 }
+
+internal fun writeZip(output: OutputStream, sources: List<ZipSource>, progress: (Long) -> Unit) =
+    writeZip(output, sources, progress, 6)

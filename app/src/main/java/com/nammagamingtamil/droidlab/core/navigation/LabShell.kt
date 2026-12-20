@@ -104,7 +104,7 @@ internal fun LabShell(
         Scaffold(
             containerColor = scheme.background,
             topBar = {
-                TopAppBar(
+                if (module != filelab) TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = scheme.background,
                         titleContentColor = scheme.onBackground,
@@ -229,7 +229,7 @@ internal fun LabShell(
                         when {
                             module == notiflow -> NotiScreen(noti) { route = Tab.Home.name }
                             module == focusos -> FocusScreen(focus, choices.profile)
-                            module == filelab -> FileLabScreen(files)
+                            module == filelab -> FileLabScreen(files) { route = Tab.Home.name }
                             module == audioscope -> AudioScopeScreen(audio)
                             module == archlink -> ArchLinkScreen()
                             module == systemlab -> SystemLabScreen()

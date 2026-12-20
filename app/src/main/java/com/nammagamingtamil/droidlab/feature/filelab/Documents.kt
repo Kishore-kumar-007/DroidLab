@@ -16,13 +16,13 @@ import androidx.core.content.FileProvider
 
 internal data class Doc(
     val uri: Uri,
-    val name: String,
+    override val name: String,
     val mime: String,
-    val size: Long?,
-    val modified: Long?,
+    override val size: Long?,
+    override val modified: Long?,
     val flags: Int,
-) {
-    val directory get() = mime == Document.MIME_TYPE_DIR
+) : RowInfo {
+    override val directory get() = mime == Document.MIME_TYPE_DIR
     fun supports(flag: Int) = flags and flag != 0
     val identity get() = uri.authority to DocumentsContract.getDocumentId(uri)
 }
@@ -77,18 +77,33 @@ internal class Documents(private val context: Context) {
     fun root(tree: Uri): Doc {
         if (!DocumentsContract.isTreeUri(tree)) throw IOException()
         return query(DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))
-            .singleOrNull()?.takeIf { it.directory } ?: throw IOException()
+            .singleOrNull()?.takeIf { it.directory && it.identity.second == DocumentsContract.getTreeDocumentId(tree) } ?: throw IOException()
     }
 
     fun children(folder: Doc): List<Doc> = query(DocumentsContract.buildChildDocumentsUriUsingTree(folder.uri,
         DocumentsContract.getDocumentId(folder.uri)))
 
+    fun resolveTrail(path: String): List<Doc> {
+        val uris = path.split('\n').map(Uri::parse)
+        if (uris.size !in 1..128) throw IOException()
+        val tree = locations().firstOrNull {
+            DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it)) == uris.first()
+        } ?: throw SecurityException()
+        val trail = mutableListOf(root(tree))
+        for (uri in uris.drop(1)) {
+            trail += children(trail.last()).singleOrNull { it.directory && it.uri == uri } ?: throw IOException()
+        }
+        return trail
+    }
+
     private fun query(uri: Uri): List<Doc> = resolver.query(uri, columns, null, null, null)?.use { cursor ->
         if (cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING) ||
             cursor.extras.getString(DocumentsContract.EXTRA_ERROR) != null) throw IOException()
+        val ids = hashSetOf<String>()
         buildList {
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0) ?: throw IOException()
+                if (id.isEmpty() || !ids.add(id)) throw IOException()
                 add(Doc(DocumentsContract.buildDocumentUriUsingTree(uri, id), cursor.getString(1) ?: id,
                     cursor.getString(2) ?: "application/octet-stream",
                     if (cursor.isNull(3)) null else cursor.getLong(3).takeIf { it >= 0 },
@@ -136,7 +151,10 @@ internal class Documents(private val context: Context) {
         if (name == doc.name) return
         if (!doc.supports(Document.FLAG_SUPPORTS_RENAME)) throw IOException()
         if (children(parent).any { it.identity != doc.identity && nameKey(it.name) == nameKey(name) }) throw NameTaken()
-        if (DocumentsContract.renameDocument(resolver, doc.uri, name) == null) throw IOException()
+        val changed = DocumentsContract.renameDocument(resolver, doc.uri, name) ?: throw IOException()
+        if (changed.authority != doc.uri.authority || children(parent).none {
+                it.identity.second == DocumentsContract.getDocumentId(changed) && it.name == name && it.directory == doc.directory
+            }) throw BatchFailure()
     }
 
     private fun remove(uri: Uri) {
@@ -185,14 +203,42 @@ internal class Documents(private val context: Context) {
                 val target = create(parent, doc.name, Document.MIME_TYPE_DIR, keepBoth = true)
                 cleanOnFailure({ remove(target.uri) }) { node.children.forEach { copyNode(it, target) } }
             } else write(parent, doc.name, doc.mime, checkpoint = { progress(0) }) { out ->
-                input(doc.uri).use { pump(it, out, progress = progress) }
+                val written = input(doc.uri).use { pump(it, out, progress = progress) }
+                if (doc.size != null && doc.size != written) throw IOException()
             }
         }
         tree.forEach { copyNode(it, folder) }
     }
 
+    private fun moveAcross(items: List<Doc>, source: Doc, destination: Doc, progress: (Long) -> Unit) {
+        if (items.any { it.directory || !it.supports(Document.FLAG_SUPPORTS_DELETE) ||
+                it.supports(Document.FLAG_VIRTUAL_DOCUMENT) }) throw MoveUnsupported()
+        val names = children(destination).mapTo(hashSetOf()) { nameKey(it.name) }
+        if (items.any { !names.add(nameKey(it.name)) }) throw NameTaken()
+        for (item in items) {
+            progress(0)
+            if (item !in children(source)) throw IOException()
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            val target = write(destination, item.name, item.mime, keepBoth = false, checkpoint = { progress(0) }) { out ->
+                val length = java.security.DigestInputStream(input(item.uri), digest).use {
+                    pump(it, out, progress = progress)
+                }
+                if (item.size != null && length != item.size) throw IOException()
+            }
+            cleanOnFailure({ remove(target.uri) }) {
+                verifyMove(digest.digest().hex(), { hash(input(target.uri), progress) }, { hash(input(item.uri), progress) })
+                if (item !in children(source) || children(destination).none { it.identity == target.identity && it.name == item.name })
+                    throw IOException()
+                progress(0)
+            }
+            // A provider may delete and then throw. Never roll back the verified destination here.
+            try { remove(item.uri) } catch (_: Exception) { throw BatchFailure() }
+        }
+    }
+
     fun move(items: List<Doc>, source: Doc, destination: Doc, progress: (Long) -> Unit) {
-        if (source.identity == destination.identity || source.uri.authority != destination.uri.authority ||
+        if (source.uri.authority != destination.uri.authority) return moveAcross(items, source, destination, progress)
+        if (source.identity == destination.identity ||
             items.any { !it.supports(Document.FLAG_SUPPORTS_MOVE) }) throw MoveUnsupported()
         val existing = children(destination).mapTo(hashSetOf()) { nameKey(it.name) }
         for (item in items) {
@@ -208,7 +254,7 @@ internal class Documents(private val context: Context) {
         }
     }
 
-    fun createZip(items: List<Doc>, destination: Doc, name: String, progress: (Long) -> Unit): Doc {
+    fun createZip(items: List<Doc>, destination: Doc, name: String, progress: (Long) -> Unit, level: Int = 6): Doc {
         val tree = snapshot(items, progress)
         val sources = buildList {
             fun addNode(node: Node, prefix: String) {
@@ -221,7 +267,7 @@ internal class Documents(private val context: Context) {
             }
             tree.forEach { addNode(it, "") }
         }
-        return write(destination, name, "application/zip", checkpoint = { progress(0) }) { writeZip(it, sources, progress) }
+        return write(destination, name, "application/zip", checkpoint = { progress(0) }) { writeZip(it, sources, progress, level) }
     }
 
     fun <T> withLocalCopy(uri: Uri, suffix: String, progress: (Long) -> Unit, inputLimit: Long = ZIP_INPUT_LIMIT, action: (File) -> T): T {

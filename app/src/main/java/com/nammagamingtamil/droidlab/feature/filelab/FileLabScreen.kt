@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,85 +34,56 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nammagamingtamil.droidlab.R
 import com.nammagamingtamil.droidlab.core.designsystem.LabIcons
-import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTab
-import com.nammagamingtamil.droidlab.core.designsystem.LabModuleTabBar
 import com.nammagamingtamil.droidlab.core.designsystem.LabThemeTokens
 import com.nammagamingtamil.droidlab.core.designsystem.moduleAccent
 import com.nammagamingtamil.droidlab.core.designsystem.onModuleAccent
 
-private enum class Section(@StringRes val label: Int) {
-    Explorer(R.string.fl_explorer), Archives(R.string.fl_archives), Apk(R.string.fl_apk), Integrity(R.string.fl_integrity)
-}
+private enum class Section { Explorer, Archive, Apps, Inspection, Integrity }
 
-private val fileTabs = listOf(
-    LabModuleTab(Section.Explorer, LabIcons.Folder, R.string.fl_explorer),
-    LabModuleTab(Section.Archives, LabIcons.Archive, R.string.fl_archives),
-    LabModuleTab(Section.Apk, LabIcons.FileLab, R.string.fl_apk),
-    LabModuleTab(Section.Integrity, LabIcons.Shield, R.string.fl_integrity),
-)
-
-@Composable
-internal fun FileLabScreen(model: FileLabModel) {
-    var section by rememberSaveable { mutableStateOf(Section.Explorer) }
+@Composable internal fun FileLabScreen(model:FileLabModel, exit:()->Unit) {
+    var page by rememberSaveable { mutableStateOf(Section.Explorer) }
     val task by model.task.collectAsStateWithLifecycle()
-    var fromExplorer by rememberSaveable { mutableStateOf(false) }
-    val holder = rememberSaveableStateHolder()
-    DisposableEffect(model) { onDispose { model.archives.large = false } }
-    val back: () -> Unit = {
-        section = Section.Explorer
-        fromExplorer = false
+    val tokens=LabThemeTokens.current
+    val scheme=MaterialTheme.colorScheme
+    val holder=rememberSaveableStateHolder()
+    fun go(next:Section) {
+        model.clearMessage()
+        page=next
     }
-    BackHandler(section != Section.Explorer || fromExplorer) { if (task.busy) model.cancel() else back() }
-    val tokens = LabThemeTokens.current
-    val colors = MaterialTheme.colorScheme
-    MaterialTheme(colorScheme = colors.copy(
-        primary = moduleAccent(filelab, tokens.isDark),
-        onPrimary = onModuleAccent(filelab, tokens.isDark),
-    )) {
-        Column(Modifier.fillMaxSize()) {
-            LabModuleTabBar(
-                module = filelab,
-                tabs = remember(task.busy) { fileTabs.map { it.copy(enabled = !task.busy) } },
-                selected = section,
-                onSelect = { target ->
-                    if (!task.busy) {
-                        model.clearMessage()
-                        fromExplorer = false
-                        section = target
-                    }
-                },
-            )
-            if (task.busy) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    val back:()->Unit={ if(page==Section.Explorer) exit() else go(Section.Explorer) }
+    DisposableEffect(model) { onDispose { model.archives.large=false } }
+    BackHandler { if(task.busy) model.cancel() else back() }
+    MaterialTheme(colorScheme=scheme.copy(primary=moduleAccent(filelab,tokens.isDark),onPrimary=onModuleAccent(filelab,tokens.isDark))) {
+        Surface(color=scheme.background,contentColor=scheme.onBackground) {
+            Column(Modifier.fillMaxSize()) {
+                if(task.busy) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (task.cancelling) stringResource(R.string.fl_cancelling)
-                            else stringResource(R.string.fl_processing, stringResource(task.operation), bytesLabel(task.bytes)),
-                            Modifier.weight(1f))
-                        TextButton(model::cancel, enabled = !task.cancelling) { Text(stringResource(R.string.fl_cancel)) }
+                    Row(Modifier.padding(start=16.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(if(task.cancelling) stringResource(R.string.fl_cancelling) else
+                            stringResource(R.string.fl_processing,stringResource(task.operation),bytesLabel(task.bytes)),
+                            Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                        Tool(Icons.Default.Close,R.string.fl_cancel,!task.cancelling,model::cancel)
                     }
                 }
-            }
-            task.message?.let {
-                val message = it
-                if (message != R.string.fl_done || !task.busy) {
-                    Text(stringResource(message), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.bodyMedium)
+                task.message?.let { msg ->
+                    if(!task.busy) {
+                        Row(Modifier.padding(start=16.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text(stringResource(msg),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                            Tool(Icons.Default.Close,R.string.fl_cancel,run=model::clearMessage)
+                        }
+                        if(msg==R.string.fl_done) LaunchedEffect(msg) { kotlinx.coroutines.delay(1800); model.clearMessage() }
+                    }
                 }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                holder.SaveableStateProvider(section.name) {
-                    when (section) {
-                        Section.Explorer -> ExplorerScreen(
-                            model = model,
-                            busy = task.busy,
-                            back = null,
-                            viewArchive = { fromExplorer = true; section = Section.Archives },
-                            viewApk = { fromExplorer = true; section = Section.Apk },
-                        )
-                        Section.Archives -> ArchiveScreen(model, task.busy, if (fromExplorer) back else null, fromExplorer)
-                        Section.Apk -> ApkScreen(model, task.busy, if (fromExplorer) back else null, fromExplorer)
-                        Section.Integrity -> IntegrityScreen(model, task.busy, null)
+                Box(Modifier.weight(1f)) {
+                    holder.SaveableStateProvider(page.name) {
+                        when(page) {
+                            Section.Explorer -> ExplorerScreen(model,task.busy,back,
+                                { go(Section.Archive) },{ go(Section.Inspection) },
+                                { model.apkState.inspected=null; go(Section.Apps) },{ go(Section.Integrity) })
+                            Section.Archive -> ArchiveScreen(model,task.busy,back)
+                            Section.Apps, Section.Inspection -> ApkScreen(model,task.busy,back,page==Section.Inspection)
+                            Section.Integrity -> IntegrityScreen(model,task.busy,back)
+                        }
                     }
                 }
             }
@@ -118,30 +91,15 @@ internal fun FileLabScreen(model: FileLabModel) {
     }
 }
 
-@Composable
-internal fun FilePage(@StringRes title: Int, back: (() -> Unit)?, busy: Boolean, @StringRes backLabel: Int = R.string.fl_filelab_home, content: LazyListScope.() -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                if (back != null) TextButton(back, enabled = !busy) { Text(stringResource(backLabel)) }
-                Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-            }
-            content()
-        }
+@Composable internal fun FilePage(@StringRes title:Int,back:(()->Unit)?,busy:Boolean,content:LazyListScope.()->Unit) {
+    Column {
+        Bar(stringResource(title),{ if(!busy) back?.invoke() })
+        LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
     }
 }
 
-@Composable
-internal fun FileAction(@StringRes label: Int, enabled: Boolean = true, action: () -> Unit) {
-    OutlinedButton(action, enabled = enabled) { Text(stringResource(label)) }
-}
-
-@Composable
-internal fun FileSearch(query: String, enabled: Boolean, change: (String) -> Unit) {
-    OutlinedTextField(query, change, Modifier.fillMaxWidth(), enabled = enabled,
-        label = { Text(stringResource(R.string.fl_search)) }, singleLine = true)
+@Composable internal fun FileAction(@StringRes label:Int,enabled:Boolean=true,action:()->Unit) {
+    TextButton(action,enabled=enabled) { Text(stringResource(label)) }
 }
 
 @Composable
@@ -168,9 +126,11 @@ internal fun ConfirmDialog(@StringRes title: Int, message: String, close: () -> 
 @Composable
 internal fun HashValue(hash: String) {
     val clipboard = LocalClipboardManager.current
-    Column {
-        SelectionContainer { Text(hash) }
-        FileAction(R.string.fl_copy_hash) { clipboard.setText(AnnotatedString(hash)) }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        SelectionContainer(Modifier.weight(1f)) { Text(hash,style=MaterialTheme.typography.bodySmall) }
+        IconButton({ clipboard.setText(AnnotatedString(hash)) }) {
+            CopyGlyph(stringResource(R.string.fl_copy_hash))
+        }
     }
 }
 
@@ -191,20 +151,15 @@ internal fun treePicker(model: FileLabModel, picked: (Uri, Int) -> Unit): () -> 
 internal fun destinationPicker(model: FileLabModel, picked: (Uri) -> Unit): () -> Unit {
     val systemPicker = treePicker(model) { uri, _ -> picked(uri) }
     var choices by remember { mutableStateOf<List<Pair<Uri, Doc>>>(emptyList()) }
-    var show by rememberSaveable { mutableStateOf(false) }
-    if (show) AlertDialog(
-        onDismissRequest = { show = false },
-        title = { Text(stringResource(R.string.fl_destination)) },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                items(choices, key = { it.first.toString() }) { (uri, doc) ->
-                    TextButton({ show = false; picked(uri) }, modifier = Modifier.fillMaxWidth()) { Text(doc.name) }
-                }
-            }
-        },
-        confirmButton = { TextButton({ show = false; systemPicker() }) { Text(stringResource(R.string.fl_other_folder)) } },
-        dismissButton = { TextButton({ show = false }) { Text(stringResource(R.string.fl_cancel)) } },
-    )
+    var show by remember { mutableStateOf(false) }
+    if(show) Panel({show=false}) {
+        Caption(stringResource(R.string.fl_destination))
+        choices.forEach { (uri,folder) ->
+            Line(folder.name,icon=LabIcons.Folder) {show=false; picked(uri)}
+        }
+        Rule()
+        Entry(R.string.fl_other_folder,Icons.Default.Add) {show=false;systemPicker()}
+    }
     return {
         model.run({ progress ->
             model.documents.locations(writable = true).mapNotNull { uri ->
@@ -230,7 +185,7 @@ internal fun documentPicker(model: FileLabModel, mime: Array<String>, picked: (U
     }
 }
 
-internal fun shareDocuments(context: Context, model: FileLabModel, docs: List<Doc>, open: Boolean = false) {
+internal fun shareDocuments(context: Context, model: FileLabModel, docs: List<Doc>, open: Boolean = false, chooser: Boolean = true) {
     if (docs.isEmpty()) return
     val uris = ArrayList(docs.map { it.uri })
     val type = docs.map { it.mime }.distinct().singleOrNull() ?: "*/*"
@@ -241,7 +196,7 @@ internal fun shareDocuments(context: Context, model: FileLabModel, docs: List<Do
     }
     intent.clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try { context.startActivity(Intent.createChooser(intent, null)) }
+    try { context.startActivity(if (chooser) Intent.createChooser(intent, null) else intent) }
     catch (_: android.content.ActivityNotFoundException) { model.message(R.string.fl_no_app) }
     catch (_: SecurityException) { model.message(R.string.fl_access_lost) }
 }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,7 +47,7 @@ internal class FileTaskRunner(
         onState: (FileTaskState) -> Unit,
         result: (T) -> Unit = {},
     ): Boolean {
-        if (job?.isActive == true) return false
+        if (job != null) return false
         onState(FileTaskState(busy = true, operation = operation))
         var launched: Job? = null
         launched = scope.launch(start = CoroutineStart.LAZY) {
@@ -76,6 +78,7 @@ internal class FileTaskRunner(
                     is UnsupportedArchive -> R.string.fl_unsupported_archive
                     is InvalidArchive, is ZipException -> R.string.fl_bad_archive
                     is LimitExceeded -> R.string.fl_limit
+                    is BatchFailure -> R.string.fl2_batch
                     is PartialOutput -> R.string.fl_partial
                     is MoveUnsupported -> R.string.fl_move_unsupported
                     is SecurityException -> R.string.fl_access_lost
@@ -108,6 +111,14 @@ internal class FileTaskRunner(
 
 internal class FileLabModel(app: Application) : AndroidViewModel(app) {
     val explorer = ExplorerState()
+    val previews = FilePreviews(app)
+    private val settings = FileViews(app)
+    val views = settings.data.stateIn(viewModelScope, SharingStarted.Eagerly, ViewOptions() to emptySet<String>())
+    fun preference(change: suspend FileViews.() -> Unit) {
+        viewModelScope.launch {
+            try { settings.change() } catch (_: IOException) { message(R.string.fl_io_error) }
+        }
+    }
     val archives = ArchiveState()
     val integrity = IntegrityState()
     val apkState = ApkState()
@@ -124,6 +135,25 @@ internal class FileLabModel(app: Application) : AndroidViewModel(app) {
                 archives.open(uri, name, items)
                 opened()
             }, operation = R.string.fl_read_archive)
+    }
+
+    fun checkFolder(folder: Doc) {
+        viewModelScope.launch {
+            val allowed = withContext(Dispatchers.IO) {
+                val app = getApplication<Application>()
+                app.checkUriPermission(folder.uri, android.os.Process.myPid(), android.os.Process.myUid(),
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+            if (!allowed && explorer.trail.lastOrNull() == folder) {
+                explorer.trail=emptyList()
+                explorer.entries=emptyList()
+                explorer.selected=emptySet()
+                explorer.detail=null
+                explorer.clip=null
+                previews.clear()
+                message(R.string.fl_access_lost)
+            }
+        }
     }
 
     fun clearMessage() { mutable.update { it.copy(message = null) } }

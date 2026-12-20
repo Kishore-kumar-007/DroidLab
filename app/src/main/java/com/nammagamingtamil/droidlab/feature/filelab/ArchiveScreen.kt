@@ -6,6 +6,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import com.nammagamingtamil.droidlab.core.designsystem.LabIcons
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -38,17 +44,11 @@ internal class ArchiveState {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ArchiveScreen(model: FileLabModel, busy: Boolean, back: (() -> Unit)?, fromExplorer: Boolean = false) {
-    val state = model.archives
-    val docs = model.documents
-    val context = LocalContext.current
-    val screenScope = rememberCoroutineScope()
-    var selective by rememberSaveable(state.archive) { mutableStateOf(false) }
+@Composable internal fun ExternalZip(model:FileLabModel,busy:Boolean):()->Unit {
+    val state=model.archives
+    val docs=model.documents
     var naming by rememberSaveable { mutableStateOf(false) }
     var zipName by rememberSaveable { mutableStateOf("") }
-    val archivePicker = documentPicker(model, arrayOf("*/*")) { uri -> model.browse(uri) }
     val inputPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             state.inputs = uris.distinct()
@@ -67,101 +67,154 @@ internal fun ArchiveScreen(model: FileLabModel, busy: Boolean, back: (() -> Unit
                 names += distinct
                 ZipSource(distinct) { docs.input(input) }
             }
-            docs.write(docs.root(uri), name, "application/zip", checkpoint = { p(0) }) { writeZip(it, sources, p) }
+            docs.write(docs.root(uri), name, "application/zip", checkpoint = { p(0) }) { writeZip(it, sources, p, model.views.value.first.level) }
         }, success = R.string.fl_done, result = { state.lastOutput = it })
         state.inputs = emptyList()
-    }
-    val extractDestination = destinationPicker(model) { uri ->
-        val archive = state.archive
-        val entries = if (selective) state.selected else null
-        val large = state.large
-        if (archive != null) model.run({ p -> docs.extract(archive, docs.root(uri), entries, p, large = large) },
-            success = R.string.fl_done, operation = R.string.fl_extracting)
-    }
-    val archive = state.archive
-    val nodes = remember(state.entries, state.directory) {
-        archiveChildren(state.entries, state.directory)
-    }
-    BackHandler(state.directory.isNotEmpty() && archive != null) {
-        if (busy) model.cancel() else state.directory = state.directory.substringBeforeLast('/', "")
-    }
-    FilePage(R.string.fl_archives, back?.let { { model.clearMessage(); it() } }, busy,
-        if (fromExplorer) R.string.fl_return_explorer else R.string.fl_filelab_home) {
-        item {
-            if (archive == null) Text(stringResource(R.string.fl_archive_intro))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FileAction(R.string.fl_open_archive, !busy, archivePicker)
-                FileAction(R.string.fl_create_zip, !busy) {
-                    try { inputPicker.launch(arrayOf("*/*")) }
-                    catch (_: android.content.ActivityNotFoundException) { model.message(R.string.fl_no_picker) }
-                }
-                ArchiveLimitsButton(state, busy)
-            }
-            state.lastOutput?.let { doc ->
-                Text(doc.name)
-                FileAction(R.string.fl_share_zip, !busy) { shareDocuments(context, model, listOf(doc)) }
-            }
-        }
-        if (archive != null) {
-            item {
-                Text(state.title ?: stringResource(R.string.fl_archives), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.fl_entries, state.entries.size))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FileAction(if (selective) R.string.fl_extract_selected else R.string.fl_extract_all,
-                        !busy && state.entries.isNotEmpty() && (!selective || state.selected.isNotEmpty()), extractDestination)
-                    FileAction(if (selective) R.string.fl_all_entries else R.string.fl_select_entries, !busy) {
-                        selective = !selective
-                        if (!selective) state.selected = emptySet()
-                    }
-                    FileAction(R.string.fl_test_archive, !busy) {
-                        val large = state.large
-                        model.run({ p -> docs.testArchive(archive, p, large) },
-                            success = R.string.fl_integrity_passed, operation = R.string.fl_testing)
-                    }
-                }
-                if (selective) Text(stringResource(R.string.fl_selected, state.selected.size))
-                if (state.directory.isNotEmpty()) {
-                    Text(state.directory)
-                    FileAction(R.string.fl_parent_folder, !busy) {
-                        state.directory = state.directory.substringBeforeLast('/', "")
-                    }
-                }
-                if (nodes.isEmpty()) Text(stringResource(R.string.fl_empty_archive_folder))
-            }
-            items(nodes, key = { it.path }) { node ->
-                val entry = node.entry
-                if (entry == null) {
-                    ListItem(headlineContent = {
-                        TextButton({ state.directory = node.path }, enabled = !busy) { Text(node.label) }
-                    }, supportingContent = { Text(stringResource(R.string.fl_folder)) })
-                } else {
-                    val selected = entry.name in state.selected
-                    ListItem(headlineContent = { Text(node.label) },
-                        supportingContent = { Text(bytesLabel(entry.size.takeIf { it >= 0 })) },
-                        modifier = if (selective) Modifier.toggleable(selected, enabled = !busy, role = Role.Checkbox) {
-                            state.selected = node.select(state.selected, it)
-                        } else Modifier,
-                        leadingContent = if (selective) ({ Checkbox(selected, onCheckedChange = null, enabled = !busy) }) else null,
-                        trailingContent = if (!selective && previewable(entry)) ({
-                            FileAction(R.string.fl_preview, !busy) {
-                                val large = state.large
-                                model.run({ p -> docs.previewEntry(archive, entry.name, p, large) },
-                                    operation = R.string.fl_preparing_preview, result = { doc ->
-                                        if (screenScope.isActive) shareDocuments(context, model, listOf(doc), open = true)
-                                    })
-                            }
-                        }) else null)
-                }
-            }
-        }
     }
     if (naming) NameDialog(R.string.fl_create_zip, "archive.zip", { naming = false; state.inputs = emptyList() }) {
         zipName = if (it.endsWith(".zip", true)) it else "$it.zip"
         naming = false
         createDestination()
     }
+    val context=LocalContext.current
+    state.lastOutput?.let { output ->
+        Panel({state.lastOutput=null}) {
+            PairLine(R.string.fl_name,output.name)
+            Entry(R.string.fl_share_zip,Icons.Default.Share,!busy) {shareDocuments(context,model,listOf(output))}
+        }
+    }
+    return {
+        try { inputPicker.launch(arrayOf("*/*")) }
+        catch (_:android.content.ActivityNotFoundException) { model.message(R.string.fl_no_picker) }
+    }
 }
-
+@Composable internal fun ArchiveScreen(model:FileLabModel,busy:Boolean,back:()->Unit) {
+    val state=model.archives
+    val docs=model.documents
+    val uri=state.archive
+    if(uri==null) { LaunchedEffect(Unit) {back()}; return }
+    val scope=rememberCoroutineScope()
+    val context=LocalContext.current
+    val title=state.title ?: stringResource(R.string.fb_archive)
+    val parent=model.explorer.trail.lastOrNull()?.takeIf { model.explorer.entries.any { it.uri==uri } }
+    val writable=parent?.supports(android.provider.DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE)==true
+    val nodes=remember(state.entries,state.directory) { archiveChildren(state.entries,state.directory) }
+    var menu by remember {mutableStateOf(false)}
+    var properties by remember {mutableStateOf(false)}
+    var naming by rememberSaveable {mutableStateOf(false)}
+    var target by remember {mutableStateOf<ArchiveNode?>(null)}
+    var search by rememberSaveable {mutableStateOf<String?>(null)}
+    val selected=state.selected
+    fun up() {
+        when {
+            busy -> model.cancel()
+            selected.isNotEmpty() -> state.selected=emptySet()
+            search!=null -> search=null
+            state.directory.isNotEmpty() -> state.directory=state.directory.substringBeforeLast('/',"")
+            else -> back()
+        }
+    }
+    BackHandler { up() }
+    fun extract(destination:()->Doc, here:Boolean=false, name:String?=null) {
+        menu=false
+        val large=state.large
+        model.run({p ->
+            docs.extract(uri,destination(),selected.takeIf { it.isNotEmpty() },p,folderName=name,here=here,large=large)
+            parent?.let(docs::children)
+        },success=R.string.fl_done,operation=R.string.fl_extracting,result={ refreshed ->
+            state.selected=emptySet()
+            if(refreshed!=null && model.explorer.trail.lastOrNull()==parent) model.explorer.entries=refreshed
+        })
+    }
+    val choose=destinationPicker(model) { dest -> extract({docs.root(dest)}) }
+    fun preview(entry:ArchiveItem) {
+        val large=state.large
+        model.run({p->docs.previewEntry(uri,entry.name,p,large)},operation=R.string.fl_preparing_preview,
+            result={ if(scope.isActive) shareDocuments(context,model,listOf(it),open=true) })
+    }
+    val path=state.directory.split('/').filter(String::isNotEmpty)
+    val choices=remember(nodes,search) { nodes.filter {it.label.contains(search.orEmpty(),true)} }
+    val holder=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    Column(Modifier.fillMaxSize()) {
+        Bar(if(selected.isEmpty()) title else stringResource(R.string.fl_selected,selected.size),::up,selected.isNotEmpty(),
+            if(selected.isEmpty()) search else null,{search=it}) {
+            if(selected.isEmpty() && search==null) Tool(Icons.Default.Search,R.string.fl_search,!busy) {search=""}
+            Tool(Icons.Default.MoreVert,R.string.fb_more,!busy) {menu=true}
+        }
+        PathBar(listOf(parent?.name ?: stringResource(R.string.fb_root),title)+path) { index ->
+            if(!busy) {
+                search=null
+                if(index==0) back() else state.directory=path.take(index-1).joinToString("/")
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            holder.SaveableStateProvider(state.directory) {
+                LazyColumn {
+                    item { Parent {if(!busy) {search=null;if(path.isEmpty()) back() else state.directory=path.dropLast(1).joinToString("/")}} }
+                    if(choices.isEmpty()) item { Text(stringResource(R.string.fl_empty_archive_folder),Modifier.padding(18.dp)) }
+                    items(choices,key={it.path}) { node ->
+                        val entry=node.entry
+                        fun enter() { state.directory=node.path; search=null }
+                        fun toggle() {
+                            if(entry==null) enter() else state.selected=node.select(selected,entry.name !in selected)
+                        }
+                        FileRow(node.label,if(entry==null) stringResource(R.string.fl_folder) else bytesLabel(entry.size.takeIf {it>=0}),
+                            entry==null,entry?.name in selected,!busy,Layout.Compact,::toggle,{
+                                when {
+                                    entry==null -> enter()
+                                    selected.isNotEmpty() -> toggle()
+                                    previewable(entry) -> preview(entry)
+                                    else -> target=node
+                                }
+                            },{target=node},::toggle)
+                    }
+                }
+            }
+        }
+        Rule()
+        Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text(stringResource(R.string.fl_entries,state.entries.size),Modifier.weight(1f),color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(choose,enabled=!busy && state.entries.isNotEmpty(),shape=RoundedCornerShape(10.dp)) {
+                Text(stringResource(if(selected.isEmpty()) R.string.fb_extract else R.string.fl_extract_selected))
+            }
+        }
+    }
+    if(menu) Panel({menu=false}) {
+        if(parent!=null) {
+            Entry(R.string.fl_extract_here,LabIcons.Folder,writable) {extract({parent},here=true)}
+            Entry(R.string.fl_extract_named,Icons.Default.Add,writable) {menu=false;naming=true}
+        }
+        Entry(R.string.fl_extract_to,LabIcons.Link) {menu=false;choose()}
+        Entry(R.string.fl2_all,Icons.Default.CheckCircle) {menu=false;state.selected=selected+choices.mapNotNull {it.entry?.name}}
+        Rule()
+        Entry(R.string.fl_test_archive,LabIcons.Shield) {
+            menu=false
+            val large=state.large
+            model.run({p->docs.testArchive(uri,p,large)},success=R.string.fl_integrity_passed,operation=R.string.fl_testing)
+        }
+        Entry(R.string.fl2_properties,Icons.Default.Info) {menu=false;properties=true}
+    }
+    if(naming && parent!=null) NameDialog(R.string.fl_extract_named,title.substringBeforeLast('.').takeIf(::validName)?:"Archive",{naming=false}) {
+        naming=false;extract({parent},name=it)
+    }
+    if(properties) Panel({properties=false}) {
+        PairLine(R.string.fl_name,title)
+        PairLine(R.string.fb_entries,state.entries.size.toString())
+        PairLine(R.string.fb_size,bytesLabel(model.explorer.entries.firstOrNull {it.uri==uri}?.size))
+    }
+    target?.let { node ->
+        Panel({target=null}) {
+            PairLine(R.string.fb_path,node.path)
+            node.entry?.let { entry ->
+                PairLine(R.string.fb_size,bytesLabel(entry.size.takeIf {it>=0}))
+                if(previewable(entry)) Entry(R.string.fl_preview,LabIcons.QuickAction) {target=null;preview(entry)}
+                Entry(R.string.fb_select,Icons.Default.CheckCircle) {
+                    state.selected=node.select(selected,entry.name !in selected);target=null
+                }
+            }
+        }
+    }
+}
 private fun previewable(entry: ArchiveItem): Boolean {
     if (entry.size > PREVIEW_LIMIT) return false
     val extension = nameKey(entry.name.substringAfterLast('.', ""))
